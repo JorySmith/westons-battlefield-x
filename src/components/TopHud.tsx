@@ -19,6 +19,12 @@ const SPEED_LABELS: Record<GameSpeed, string> = {
   3: 'Hard',
 };
 
+const SPEED_TOOLTIPS: Record<GameSpeed, string> = {
+  1: 'Easy — 1× enemy speed (F)',
+  2: 'Medium — 2× enemy speed (F)',
+  3: 'Hard — 3× enemy speed (F)',
+};
+
 export function TopHud({
   hud,
   onSelectMap,
@@ -143,7 +149,7 @@ export function TopHud({
               onClick={() => onSetSpeed(spd)}
               disabled={!isPlaying}
               aria-pressed={hud.speed === spd}
-              title={`Set difficulty to ${SPEED_LABELS[spd]} (${spd}x speed, F to cycle)`}
+              title={SPEED_TOOLTIPS[spd]}
             >
               {SPEED_LABELS[spd]}
             </button>

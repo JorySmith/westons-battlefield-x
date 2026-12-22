@@ -648,11 +648,10 @@ export class GameEngine {
     const rawDt = Math.min(Math.max((timestamp - this.lastFrameTime) / 1000, 0), 0.05);
     this.lastFrameTime = timestamp;
 
-    this.animTime += this.isPaused ? rawDt * 0.25 : rawDt * this.speed;
+    this.animTime += this.isPaused ? rawDt * 0.25 : rawDt;
 
     if (!this.isPaused && this.status === 'playing') {
-      const simDt = rawDt * this.speed;
-      this.update(simDt);
+      this.update(rawDt);
     }
 
     this.renderFrame();
@@ -660,6 +659,7 @@ export class GameEngine {
   };
 
   private update(dt: number): void {
+    const enemyDt = dt * this.speed;
     let hudDirty = false;
 
     if (this.coreHitFlash > 0) {
@@ -676,7 +676,7 @@ export class GameEngine {
 
     // Spawn scheduled enemies
     if (this.waveActive) {
-      this.waveElapsed += dt;
+      this.waveElapsed += enemyDt;
       while (this.spawnQueue.length > 0 && this.spawnQueue[0].spawnTime <= this.waveElapsed) {
         const next = this.spawnQueue.shift()!;
         this.spawnEnemy(next.enemyType);
@@ -685,7 +685,7 @@ export class GameEngine {
     }
 
     // Update enemies
-    if (this.updateEnemies(dt)) {
+    if (this.updateEnemies(dt, enemyDt)) {
       hudDirty = true;
     }
 
@@ -765,7 +765,7 @@ export class GameEngine {
     this.spawnParticles(start.x, start.y, cfg.color, enemy.isBoss ? 14 : 5, 70);
   }
 
-  private updateEnemies(dt: number): boolean {
+  private updateEnemies(dt: number, enemyDt: number): boolean {
     let stateChanged = false;
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -783,7 +783,7 @@ export class GameEngine {
 
       const pathPoints = this.currentMap.points;
       const slowMult = enemy.slowTimer > 0 ? Math.max(0.2, 1 - enemy.slowFactor) : 1;
-      let remainingMove = enemy.baseSpeed * slowMult * dt;
+      let remainingMove = enemy.baseSpeed * slowMult * enemyDt;
 
       while (remainingMove > 0 && enemy.waypointIndex < pathPoints.length) {
         const target = pathPoints[enemy.waypointIndex];
