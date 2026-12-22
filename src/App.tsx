@@ -216,7 +216,7 @@ export default function App() {
             {hud.activeLyric && (
               <div
                 key={hud.activeLyric}
-                className={`desert-lyric-banner ${hud.bossInfo ? 'below-boss' : ''}`}
+                className={`desert-lyric-banner${hud.mapId !== 'desert' ? ' lyric-banner--neon' : ''}${hud.bossInfo ? ' below-boss' : ''}`}
                 role="status"
                 aria-live="polite"
               >

@@ -610,6 +610,28 @@ body,
   }
 }
 
+.desert-lyric-banner.lyric-banner--neon {
+  background: linear-gradient(135deg, rgba(6, 16, 32, 0.88) 0%, rgba(8, 12, 26, 0.92) 100%);
+  border-color: rgba(0, 240, 255, 0.52);
+  box-shadow:
+    0 6px 22px rgba(0, 0, 0, 0.55),
+    0 0 18px rgba(0, 240, 255, 0.28),
+    inset 0 0 12px rgba(0, 240, 255, 0.08);
+  pointer-events: none;
+}
+
+.desert-lyric-banner.lyric-banner--neon .desert-lyric-icon {
+  color: var(--neon-cyan);
+  text-shadow: 0 0 12px rgba(0, 240, 255, 0.85);
+}
+
+.desert-lyric-banner.lyric-banner--neon .desert-lyric-text {
+  color: #e6faff;
+  text-shadow:
+    0 0 8px rgba(0, 240, 255, 0.35),
+    0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
 /* Arena status pills (paused / placing) */
 .arena-pill {
   position: absolute;

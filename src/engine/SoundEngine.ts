@@ -1,5 +1,13 @@
 import { MapId, TowerType } from '../types/game';
 
+interface MapLyricConfig {
+  steps: Record<number, string | null>;
+  cycleSteps: number;
+  rate: number;
+  pitch: number;
+  volume: number;
+}
+
 interface MapTrackConfig {
   bpm: number;
   bass: (number | null)[];
@@ -10,6 +18,7 @@ interface MapTrackConfig {
   snareSteps: number[];
   hatSteps: number[];
   isDesert?: boolean;
+  lyrics?: MapLyricConfig;
 }
 
 const MIN_FIRE_INTERVAL_MS: Record<TowerType, number> = {
@@ -23,15 +32,33 @@ const MIN_FIRE_INTERVAL_MS: Record<TowerType, number> = {
   nova: 100,
 };
 
-const DESERT_LYRIC_STEPS: Record<number, string | null> = {
-  0: "One day there's a fighter from the alpha",
-  16: 'coming to the sand, coming from the dunes',
-  32: 'everyday I come again, coming in again',
-  48: '1, 2, 3!',
-  60: null,
+const DESERT_LYRICS: MapLyricConfig = {
+  steps: {
+    0: "One day there's a fighter from the alpha",
+    16: 'coming to the sand, coming from the dunes',
+    32: 'everyday I come again, coming in again',
+    48: '1, 2, 3!',
+    60: null,
+  },
+  cycleSteps: 80, // 4 vocal bars (64 steps) + 1 bar instrumental breather
+  rate: 1.05,
+  pitch: 0.92,
+  volume: 0.72,
 };
 
-const DESERT_CYCLE_STEPS = 80; // 4 vocal bars (64 steps) + 1 bar instrumental breather
+const CIRCUIT_LYRICS: MapLyricConfig = {
+  steps: {
+    0: 'Every time I see my friends',
+    16: 'every single time I see my brain',
+    32: 'every single time I see my friends again',
+    48: 'and then I kill them with my little gun, in the army!',
+    76: null,
+  },
+  cycleSteps: 96, // 5 vocal bars (80 steps) + 1 bar instrumental breather
+  rate: 1.12,
+  pitch: 0.96,
+  volume: 0.72,
+};
 
 const MAP_TRACKS: Record<MapId, MapTrackConfig> = {
   // 116 BPM — A minor neon synthwave
@@ -50,6 +77,7 @@ const MAP_TRACKS: Record<MapId, MapTrackConfig> = {
     kickSteps: [0, 4, 8, 12],
     snareSteps: [4, 12],
     hatSteps: [2, 6, 10, 14],
+    lyrics: CIRCUIT_LYRICS,
   },
 
   // 122 BPM — D minor driving outrun
@@ -142,6 +170,7 @@ const MAP_TRACKS: Record<MapId, MapTrackConfig> = {
     snareSteps: [2, 10, 14], // Tek
     hatSteps: [4, 12], // Ka
     isDesert: true,
+    lyrics: DESERT_LYRICS,
   },
 };
 
@@ -1150,7 +1179,7 @@ export class SoundEngine {
     if (arpFreq !== null) {
       if (track.isDesert) {
         // Subtle melodic octave ornament during the instrumental breather bar
-        const cycleStep = this.musicStep % DESERT_CYCLE_STEPS;
+        const cycleStep = this.musicStep % DESERT_LYRICS.cycleSteps;
         const octaveLift = cycleStep >= 64 && stepInBar % 4 === 0 ? 2 : 1;
         this.playDesertOud(ctx, out, arpFreq * octaveLift, t);
       } else {
@@ -1186,14 +1215,14 @@ export class SoundEngine {
       );
     }
 
-    // Desert synced lyrics & vocal chant
-    if (track.isDesert) {
-      const cycleStep = this.musicStep % DESERT_CYCLE_STEPS;
-      if (Object.prototype.hasOwnProperty.call(DESERT_LYRIC_STEPS, cycleStep)) {
-        const phrase = DESERT_LYRIC_STEPS[cycleStep];
+    // Map-synced lyrics & vocal chant
+    if (track.lyrics) {
+      const cycleStep = this.musicStep % track.lyrics.cycleSteps;
+      if (Object.prototype.hasOwnProperty.call(track.lyrics.steps, cycleStep)) {
+        const phrase = track.lyrics.steps[cycleStep];
         this.emitLyric(phrase);
         if (phrase) {
-          this.speakDesertLyric(phrase);
+          this.speakLyric(phrase, this.currentMapId, track.lyrics);
         }
       }
     }
@@ -1388,8 +1417,8 @@ export class SoundEngine {
     }
   }
 
-  private speakDesertLyric(line: string): void {
-    if (this.destroyed || this.musicMuted || this.currentMapId !== 'desert') return;
+  private speakLyric(line: string, mapId: MapId, config: MapLyricConfig): void {
+    if (this.destroyed || this.musicMuted || this.currentMapId !== mapId) return;
     try {
       if (
         typeof window === 'undefined' ||
@@ -1400,9 +1429,9 @@ export class SoundEngine {
       }
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(line);
-      utterance.rate = 1.05;
-      utterance.pitch = 0.92;
-      utterance.volume = 0.72;
+      utterance.rate = config.rate;
+      utterance.pitch = config.pitch;
+      utterance.volume = config.volume;
       utterance.lang = 'en-US';
       window.speechSynthesis.speak(utterance);
     } catch {
