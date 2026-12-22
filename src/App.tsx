@@ -30,6 +30,9 @@ const INITIAL_HUD: GameHudState = {
   nextWaveBonus: 0,
   nextWavePreview: [],
   bossInfo: null,
+  sfxMuted: false,
+  musicMuted: false,
+  activeLyric: null,
   stats: {
     enemiesDefeated: 0,
     towersBuilt: 0,
@@ -145,6 +148,14 @@ export default function App() {
     engineRef.current?.toggleAutoWave();
   }, []);
 
+  const handleToggleSfx = useCallback(() => {
+    engineRef.current?.toggleSfxMute();
+  }, []);
+
+  const handleToggleMusic = useCallback(() => {
+    engineRef.current?.toggleMusicMute();
+  }, []);
+
   const handleUpgradeTower = useCallback(() => {
     engineRef.current?.upgradeSelectedTower();
   }, []);
@@ -186,6 +197,8 @@ export default function App() {
         onTogglePause={handleTogglePause}
         onSetSpeed={handleSetSpeed}
         onToggleAutoWave={handleToggleAutoWave}
+        onToggleSfx={handleToggleSfx}
+        onToggleMusic={handleToggleMusic}
       />
 
       <main className="main-workspace">
@@ -199,6 +212,20 @@ export default function App() {
             />
 
             {hud.bossInfo && <BossHealthBar bossInfo={hud.bossInfo} />}
+
+            {hud.activeLyric && (
+              <div
+                key={hud.activeLyric}
+                className={`desert-lyric-banner ${hud.bossInfo ? 'below-boss' : ''}`}
+                role="status"
+                aria-live="polite"
+              >
+                <span className="desert-lyric-icon" aria-hidden="true">
+                  ♪
+                </span>
+                <span className="desert-lyric-text">{hud.activeLyric}</span>
+              </div>
+            )}
 
             {hud.isPaused && hud.status === 'playing' && (
               <div className="arena-pill paused" role="status">

@@ -245,6 +245,9 @@ export interface GameHudState {
   nextWaveBonus: number;
   nextWavePreview: WavePreviewItem[];
   bossInfo: { name: string; hp: number; maxHp: number } | null;
+  sfxMuted: boolean;
+  musicMuted: boolean;
+  activeLyric: string | null;
   stats: {
     enemiesDefeated: number;
     towersBuilt: number;

@@ -240,8 +240,36 @@ body,
 .hud-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-shrink: 0;
+}
+
+.audio-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.hud-btn.audio-btn {
+  padding: 0 8px;
+  gap: 4px;
+}
+
+.hud-btn.audio-btn.audio-on {
+  border-color: rgba(0, 240, 255, 0.32);
+  color: var(--text-primary);
+}
+
+.hud-btn.audio-btn.audio-muted {
+  border-color: rgba(148, 163, 184, 0.18);
+  background: rgba(11, 17, 32, 0.72);
+  color: var(--text-muted);
+}
+
+.audio-icon {
+  font-size: 11px;
+  line-height: 1;
 }
 
 .hud-btn {
@@ -518,6 +546,68 @@ body,
   background: linear-gradient(90deg, #ff2a85 0%, #ff6b35 100%);
   box-shadow: 0 0 12px rgba(255, 42, 133, 0.8);
   transition: width 0.1s linear;
+}
+
+/* ===========================
+   DESERT SONG LYRIC BANNER
+   =========================== */
+.desert-lyric-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 28px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 15px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(44, 28, 11, 0.84) 0%, rgba(26, 17, 8, 0.88) 100%);
+  border: 1px solid rgba(246, 198, 108, 0.56);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(245, 178, 66, 0.24);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+  z-index: 10;
+  animation: desert-lyric-in 0.25s ease-out;
+}
+
+.desert-lyric-banner.below-boss {
+  top: 64px;
+}
+
+.desert-lyric-icon {
+  color: #ffd37a;
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(255, 200, 87, 0.65);
+  flex-shrink: 0;
+}
+
+.desert-lyric-text {
+  color: #fff2d4;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  font-style: italic;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes desert-lyric-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 
 /* Arena status pills (paused / placing) */
@@ -1460,6 +1550,11 @@ body,
     font-size: 9.5px;
   }
 
+  .hud-btn.audio-btn {
+    padding: 0 8px;
+    gap: 4px;
+  }
+
   .speed-group {
     min-height: 38px;
     height: 38px;
@@ -1543,6 +1638,7 @@ body,
   .hud-controls {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
   }
 
   .hud-controls .start-wave-btn {

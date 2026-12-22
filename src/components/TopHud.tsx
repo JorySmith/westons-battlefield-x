@@ -8,6 +8,8 @@ interface TopHudProps {
   onTogglePause: () => void;
   onSetSpeed: (speed: GameSpeed) => void;
   onToggleAutoWave: () => void;
+  onToggleSfx: () => void;
+  onToggleMusic: () => void;
 }
 
 const SPEEDS: GameSpeed[] = [1, 2, 3];
@@ -19,6 +21,8 @@ export function TopHud({
   onTogglePause,
   onSetSpeed,
   onToggleAutoWave,
+  onToggleSfx,
+  onToggleMusic,
 }: TopHudProps) {
   const isPlaying = hud.status === 'playing';
   const lowHp = hud.coreHp <= Math.max(5, Math.floor(hud.maxCoreHp * 0.3));
@@ -78,6 +82,36 @@ export function TopHud({
       </div>
 
       <div className="hud-controls">
+        <div className="audio-controls" role="group" aria-label="Audio Controls">
+          <button
+            type="button"
+            className={`hud-btn audio-btn ${hud.sfxMuted ? 'audio-muted' : 'audio-on'}`}
+            onClick={onToggleSfx}
+            aria-pressed={hud.sfxMuted}
+            aria-label={hud.sfxMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+            title={hud.sfxMuted ? 'Unmute Sound Effects' : 'Mute Sound Effects'}
+          >
+            <span className="audio-icon" aria-hidden="true">
+              {hud.sfxMuted ? '🔇' : '🔊'}
+            </span>
+            <span>SFX</span>
+          </button>
+
+          <button
+            type="button"
+            className={`hud-btn audio-btn ${hud.musicMuted ? 'audio-muted' : 'audio-on'}`}
+            onClick={onToggleMusic}
+            aria-pressed={hud.musicMuted}
+            aria-label={hud.musicMuted ? 'Unmute background music' : 'Mute background music'}
+            title={hud.musicMuted ? 'Unmute Background Music' : 'Mute Background Music'}
+          >
+            <span className="audio-icon" aria-hidden="true">
+              {hud.musicMuted ? '🔇' : '🎵'}
+            </span>
+            <span>BGM</span>
+          </button>
+        </div>
+
         <button
           type="button"
           className={`hud-btn ${hud.isPaused ? 'active' : ''}`}

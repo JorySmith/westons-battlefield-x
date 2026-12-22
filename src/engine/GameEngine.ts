@@ -39,6 +39,7 @@ import {
   TowerType,
 } from '../types/game';
 import { Renderer } from './Renderer';
+import { SoundEngine } from './SoundEngine';
 
 interface PendingSpawn {
   enemyType: EnemyType;
@@ -106,6 +107,8 @@ export class GameEngine {
   private readonly canvas: HTMLCanvasElement;
   private readonly onHudUpdate: (hud: GameHudState) => void;
   private readonly renderer: Renderer;
+  private readonly sound = new SoundEngine();
+  private activeLyric: string | null = null;
 
   private rafId: number | null = null;
   private lastFrameTime = 0;
@@ -167,6 +170,15 @@ export class GameEngine {
   public start(): void {
     if (this.rafId !== null) return;
 
+    this.sound.setLyricListener((line) => {
+      this.activeLyric = line;
+      this.emitHudState();
+    });
+    this.sound.setMapMusic(this.currentMap.id);
+
+    window.addEventListener('pointerdown', this.handleAudioUnlock, { passive: true });
+    window.addEventListener('keydown', this.handleAudioUnlock);
+
     this.canvas.addEventListener('pointermove', this.handlePointerMove);
     this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
@@ -185,15 +197,33 @@ export class GameEngine {
       this.rafId = null;
     }
 
+    window.removeEventListener('pointerdown', this.handleAudioUnlock);
+    window.removeEventListener('keydown', this.handleAudioUnlock);
+
     this.canvas.removeEventListener('pointermove', this.handlePointerMove);
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     this.canvas.removeEventListener('pointerup', this.handlePointerUp);
     this.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
+
+    this.sound.destroy();
+  }
+
+  public toggleSfxMute(): void {
+    this.sound.unlock();
+    this.sound.setSfxMuted(!this.sound.isSfxMuted());
+    this.emitHudState();
+  }
+
+  public toggleMusicMute(): void {
+    this.sound.unlock();
+    this.sound.setMusicMuted(!this.sound.isMusicMuted());
+    this.emitHudState();
   }
 
   public setMap(mapId: MapId): void {
+    this.sound.unlock();
     if (mapId === this.currentMap.id) return;
 
     const oldMap = this.currentMap;
@@ -262,10 +292,12 @@ export class GameEngine {
       this.desertNpc = null;
     }
 
+    this.sound.setMapMusic(mapId);
     this.emitHudState();
   }
 
   public selectBuildTower(type: TowerType | null): void {
+    this.sound.unlock();
     if (this.status !== 'playing') return;
     this.pendingPlacement = null;
     this.isTouchDragging = false;
@@ -281,6 +313,7 @@ export class GameEngine {
   }
 
   public confirmPendingPlacement(): void {
+    this.sound.unlock();
     if (this.status !== 'playing' || !this.pendingPlacement || !this.selectedBuildTower) return;
 
     const { col, row } = this.pendingPlacement;
@@ -308,6 +341,7 @@ export class GameEngine {
   }
 
   public startNextWave(): void {
+    this.sound.unlock();
     if (this.status !== 'playing') return;
     if (this.waveActive) return;
     if (this.wave >= WAVES.length) return;
@@ -328,6 +362,9 @@ export class GameEngine {
       }
     }
     this.spawnQueue.sort((a, b) => a.spawnTime - b.spawnTime);
+
+    const hasBoss = waveCfg.groups.some((g) => Boolean(ENEMY_CONFIGS[g.enemyType].isBoss));
+    this.sound.playWaveStart(hasBoss);
 
     this.emitHudState();
   }
@@ -359,6 +396,7 @@ export class GameEngine {
   }
 
   public upgradeSelectedTower(): void {
+    this.sound.unlock();
     if (this.status !== 'playing' || !this.selectedTowerId) return;
     const tower = this.towers.find((t) => t.id === this.selectedTowerId);
     if (!tower || tower.level === 3) return;
@@ -375,11 +413,13 @@ export class GameEngine {
     this.spawnShockwave(tower.x, tower.y, TILE_SIZE * 0.9, cfg.color, 0.35, 0.2);
     this.spawnParticles(tower.x, tower.y, cfg.color, 12, 95);
     this.spawnFloatingText(tower.x, tower.y - 18, `LVL ${tower.level}`, '#fde047');
+    this.sound.playUpgradeTower();
 
     this.emitHudState();
   }
 
   public sellSelectedTower(): void {
+    this.sound.unlock();
     if (this.status !== 'playing' || !this.selectedTowerId) return;
     const index = this.towers.findIndex((t) => t.id === this.selectedTowerId);
     if (index === -1) return;
@@ -393,6 +433,7 @@ export class GameEngine {
 
     this.spawnParticles(tower.x, tower.y, '#facc15', 14, 100);
     this.spawnFloatingText(tower.x, tower.y - 14, `+${refund}c`, '#facc15');
+    this.sound.playSellTower();
 
     this.emitHudState();
   }
@@ -639,18 +680,20 @@ export class GameEngine {
   private handleEnemyReachedCore(enemy: EnemyEntity): void {
     this.coreHp = Math.max(0, this.coreHp - enemy.coreDamage);
     this.coreHitFlash = 1;
+    this.sound.playCoreHit();
 
     const coreCenter = tileToCenter(this.currentMap.coreTile);
     this.spawnShockwave(coreCenter.x, coreCenter.y, TILE_SIZE * 1.15, '#ff2a5f', 0.4, 0.25);
     this.spawnParticles(coreCenter.x, coreCenter.y, '#ff2a5f', 16, 130);
     this.spawnFloatingText(coreCenter.x, coreCenter.y - 20, `-${enemy.coreDamage} CORE`, '#ff2a5f');
 
-    if (this.coreHp <= 0) {
+    if (this.coreHp <= 0 && this.status === 'playing') {
       this.status = 'defeat';
       this.waveActive = false;
       this.selectedBuildTower = null;
       this.pendingPlacement = null;
       this.isTouchDragging = false;
+      this.sound.playDefeat();
     }
   }
 
@@ -675,6 +718,7 @@ export class GameEngine {
           if (inRange.length > 0) {
             tower.cooldown = 1 / stats.fireRate;
             tower.recoil = 1;
+            this.sound.playTowerFire(tower.type);
             this.fireCryoPulse(tower, inRange, stats.damage, rangePx, stats.slowFactor ?? 0.4, stats.slowDuration ?? 2.2);
             stateChanged = true;
           }
@@ -691,6 +735,7 @@ export class GameEngine {
       if (tower.cooldown <= 0) {
         tower.cooldown = 1 / stats.fireRate;
         tower.recoil = 1;
+        this.sound.playTowerFire(tower.type);
 
         if (tower.type === 'railgun') {
           this.fireRailgun(tower, target, stats.damage, cfg.color);
@@ -1022,6 +1067,7 @@ export class GameEngine {
   }
 
   private detonateSplash(proj: Projectile, sourceTower: PlacedTower | null): void {
+    this.sound.playExplosion(proj.towerType === 'nova');
     if (proj.towerType === 'nova') {
       this.spawnShockwave(proj.x, proj.y, proj.splashRadius, proj.color, 0.44, 0.28);
       this.spawnShockwave(proj.x, proj.y, proj.splashRadius * 0.62, '#fef08a', 0.28, 0.34);
@@ -1081,6 +1127,7 @@ export class GameEngine {
       this.credits += enemy.bounty;
       this.stats.enemiesDefeated += 1;
       this.stats.totalCreditsEarned += enemy.bounty;
+      this.sound.playEnemyDeath(enemy.isBoss);
 
       const burstCount = enemy.isBoss ? 34 : enemy.type === 'juggernaut' ? 18 : 10;
       this.spawnParticles(enemy.x, enemy.y, enemy.color, burstCount, enemy.isBoss ? 190 : 120);
@@ -1113,6 +1160,7 @@ export class GameEngine {
       this.selectedBuildTower = null;
       this.pendingPlacement = null;
       this.isTouchDragging = false;
+      this.sound.playVictory();
     } else if (this.autoWave) {
       this.autoWaveTimer = AUTO_WAVE_DELAY;
     }
@@ -1383,6 +1431,7 @@ export class GameEngine {
       if (npc.attackCooldown <= 0) {
         npc.attackCooldown = DESERT_NPC_ATTACK_INTERVAL;
         npc.slashTimer = 0.26;
+        this.sound.playWarriorSlash();
 
         const clashX = (npc.x + target.x) * 0.5;
         const clashY = (npc.y + target.y) * 0.5;
@@ -1400,6 +1449,7 @@ export class GameEngine {
         );
 
         if (target.hp <= 0) {
+          this.sound.playWarriorWin();
           const quip =
             DESERT_NPC_VICTORY_QUIPS[
               Math.floor(Math.random() * DESERT_NPC_VICTORY_QUIPS.length)
@@ -1428,6 +1478,7 @@ export class GameEngine {
         );
 
         if (npc.hp <= 0) {
+          this.sound.playWarriorDefeat();
           // Dramatic warrior defeat burst
           this.spawnShockwave(npc.x, npc.y, 44, '#f97316', 0.45, 0.25);
           this.spawnParticles(npc.x, npc.y, '#e6c08a', 20, 145);
@@ -1482,6 +1533,7 @@ export class GameEngine {
       if (nearest) {
         npc.mode = 'charging';
         npc.duelEnemyId = nearest.id;
+        this.sound.playWarriorCharge();
         if (Math.abs(nearest.x - npc.x) > 0.5) {
           npc.facing = nearest.x >= npc.x ? 1 : -1;
         }
@@ -1501,6 +1553,7 @@ export class GameEngine {
       npc.meanMugLine =
         DESERT_NPC_MEAN_MUG_LINES[this.desertNpcLineIndex % DESERT_NPC_MEAN_MUG_LINES.length];
       this.desertNpcLineIndex = (this.desertNpcLineIndex + 1) % DESERT_NPC_MEAN_MUG_LINES.length;
+      this.sound.playWarriorMeanMug();
       return false;
     }
 
@@ -1604,6 +1657,7 @@ export class GameEngine {
 
     this.spawnShockwave(center.x, center.y, TILE_SIZE * 0.75, cfg.color, 0.28, 0.18);
     this.spawnParticles(center.x, center.y, cfg.color, 10, 80);
+    this.sound.playPlaceTower();
 
     // Keep build tool selected if player can still afford another; otherwise select placed tower
     if (this.credits < cfg.cost) {
@@ -1702,6 +1756,10 @@ export class GameEngine {
 
     return best;
   }
+
+  private readonly handleAudioUnlock = (): void => {
+    this.sound.unlock();
+  };
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
     if (event.pointerType !== 'mouse') {
@@ -1999,6 +2057,9 @@ export class GameEngine {
       nextWaveBonus: nextWaveCfg?.clearBonus ?? 0,
       nextWavePreview: buildWavePreview(nextWaveCfg),
       bossInfo: this.buildBossInfo(),
+      sfxMuted: this.sound.isSfxMuted(),
+      musicMuted: this.sound.isMusicMuted(),
+      activeLyric: this.activeLyric,
       stats: { ...this.stats },
     });
   }
