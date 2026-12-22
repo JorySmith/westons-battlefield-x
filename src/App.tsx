@@ -196,10 +196,6 @@ export default function App() {
     engineRef.current?.setSpeed(speed);
   }, []);
 
-  const handleToggleAutoWave = useCallback(() => {
-    engineRef.current?.toggleAutoWave();
-  }, []);
-
   const handleToggleSfx = useCallback(() => {
     engineRef.current?.toggleSfxMute();
   }, []);
@@ -254,7 +250,6 @@ export default function App() {
         onStartWave={handleStartWave}
         onTogglePause={handleTogglePause}
         onSetSpeed={handleSetSpeed}
-        onToggleAutoWave={handleToggleAutoWave}
         onToggleSfx={handleToggleSfx}
         onToggleMusic={handleToggleMusic}
       />

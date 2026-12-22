@@ -7,12 +7,17 @@ interface TopHudProps {
   onStartWave: () => void;
   onTogglePause: () => void;
   onSetSpeed: (speed: GameSpeed) => void;
-  onToggleAutoWave: () => void;
   onToggleSfx: () => void;
   onToggleMusic: () => void;
 }
 
 const SPEEDS: GameSpeed[] = [1, 2, 3];
+
+const SPEED_LABELS: Record<GameSpeed, string> = {
+  1: 'Easy',
+  2: 'Medium',
+  3: 'Hard',
+};
 
 export function TopHud({
   hud,
@@ -20,7 +25,6 @@ export function TopHud({
   onStartWave,
   onTogglePause,
   onSetSpeed,
-  onToggleAutoWave,
   onToggleSfx,
   onToggleMusic,
 }: TopHudProps) {
@@ -138,23 +142,13 @@ export function TopHud({
               className={`speed-btn ${hud.speed === spd ? 'active' : ''}`}
               onClick={() => onSetSpeed(spd)}
               disabled={!isPlaying}
-              title={`Set speed to ${spd}x (F to cycle)`}
+              aria-pressed={hud.speed === spd}
+              title={`Set difficulty to ${SPEED_LABELS[spd]} (${spd}x speed, F to cycle)`}
             >
-              {spd}x
+              {SPEED_LABELS[spd]}
             </button>
           ))}
         </div>
-
-        <button
-          type="button"
-          className={`hud-btn ${hud.autoWave ? 'auto-on' : ''}`}
-          onClick={onToggleAutoWave}
-          disabled={!isPlaying}
-          title="Automatically launch the next wave when cleared"
-        >
-          <span className="auto-led" aria-hidden="true" />
-          AUTO
-        </button>
 
         <button
           type="button"
