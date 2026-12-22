@@ -37,6 +37,7 @@ import {
   SelectedTowerInfo,
   Shockwave,
   TargetingMode,
+  TowerLevelStats,
   TowerType,
 } from '../types/game';
 import { Renderer } from './Renderer';
@@ -441,39 +442,66 @@ export class GameEngine {
     this.emitHudState();
   }
 
+  private getEffectiveWeaponPower(stats: TowerLevelStats): number {
+    let power = stats.damage * stats.fireRate;
+    if (stats.splashRadius) {
+      power *= 1 + stats.splashRadius * 0.65;
+    }
+    if (stats.chainTargets) {
+      power *= 1 + (stats.chainTargets - 1) * 0.6;
+    }
+    if (stats.slowFactor) {
+      power += stats.slowFactor * 140 * stats.range;
+    }
+    return power * (0.85 + stats.range * 0.06);
+  }
+
+  private getUpgradeEffectivenessScore(tower: PlacedTower, level: 1 | 2 | 3): number {
+    const cfg = TOWER_CONFIGS[tower.type];
+    const currStats = cfg.levels[level - 1];
+    const nextStats = level === 1 ? cfg.levels[1] : cfg.levels[2];
+    const currPower = this.getEffectiveWeaponPower(currStats);
+    const nextPower = this.getEffectiveWeaponPower(nextStats);
+    return nextPower + (nextPower - currPower) * 1.2 + tower.totalDamage * 0.35 + tower.kills * 18;
+  }
+
   public upgradeAllAvailable(): void {
     this.sound.unlock();
     if (this.status !== 'playing') return;
 
     let upgradedAny = false;
     while (true) {
-      let cheapestTower: PlacedTower | null = null;
-      let cheapestCost = Infinity;
+      let bestTower: PlacedTower | null = null;
+      let bestScore = -Infinity;
+      let bestCost = -Infinity;
 
       for (const tower of this.towers) {
         if (tower.level >= 3) continue;
         const cfg = TOWER_CONFIGS[tower.type];
         const nextStats = tower.level === 1 ? cfg.levels[1] : cfg.levels[2];
         const cost = nextStats.upgradeCost ?? 0;
-        if (cost <= this.credits && cost < cheapestCost) {
-          cheapestCost = cost;
-          cheapestTower = tower;
+        if (cost > this.credits) continue;
+        const score = this.getUpgradeEffectivenessScore(tower, tower.level);
+        if (score > bestScore || (score === bestScore && cost > bestCost)) {
+          bestScore = score;
+          bestCost = cost;
+          bestTower = tower;
         }
       }
 
-      if (!cheapestTower) break;
+      if (!bestTower) break;
 
-      this.credits -= cheapestCost;
-      cheapestTower.level = (cheapestTower.level + 1) as 1 | 2 | 3;
-      cheapestTower.totalInvested += cheapestCost;
+      this.credits -= bestCost;
+      bestTower.level = (bestTower.level + 1) as 1 | 2 | 3;
+      bestTower.totalInvested += bestCost;
 
-      const isMax = cheapestTower.level === 3;
+      const isMax = bestTower.level === 3;
       const fxColor = isMax ? '#fbbf24' : '#7dd3fc';
-      this.spawnShockwave(cheapestTower.x, cheapestTower.y, TILE_SIZE * (isMax ? 1.05 : 0.9), fxColor, 0.38, 0.22);
-      this.spawnParticles(cheapestTower.x, cheapestTower.y, fxColor, isMax ? 16 : 12, 105);
+      this.spawnShockwave(bestTower.x, bestTower.y, TILE_SIZE * (isMax ? 1.05 : 0.9), fxColor, 0.38, 0.22);
+      this.spawnParticles(bestTower.x, bestTower.y, fxColor, isMax ? 16 : 12, 105);
       this.spawnFloatingText(
-        cheapestTower.x,
-        cheapestTower.y - 20,
+        bestTower.x,
+        bestTower.y - 20,
         isMax ? '★ MAX' : 'LVL 2',
         isMax ? '#fde047' : '#e0f2fe'
       );
@@ -489,29 +517,33 @@ export class GameEngine {
     let remaining = this.credits;
     let count = 0;
     let totalCost = 0;
-    const simLevels = this.towers.map((t) => ({ type: t.type, level: t.level as 1 | 2 | 3 }));
+    const simLevels = this.towers.map((t) => ({ tower: t, level: t.level as 1 | 2 | 3 }));
 
     while (true) {
-      let cheapestIdx = -1;
-      let cheapestCost = Infinity;
+      let bestIdx = -1;
+      let bestScore = -Infinity;
+      let bestCost = -Infinity;
 
       for (let i = 0; i < simLevels.length; i++) {
         const item = simLevels[i];
         if (item.level >= 3) continue;
-        const cfg = TOWER_CONFIGS[item.type];
+        const cfg = TOWER_CONFIGS[item.tower.type];
         const nextStats = item.level === 1 ? cfg.levels[1] : cfg.levels[2];
         const cost = nextStats.upgradeCost ?? 0;
-        if (cost <= remaining && cost < cheapestCost) {
-          cheapestCost = cost;
-          cheapestIdx = i;
+        if (cost > remaining) continue;
+        const score = this.getUpgradeEffectivenessScore(item.tower, item.level);
+        if (score > bestScore || (score === bestScore && cost > bestCost)) {
+          bestScore = score;
+          bestCost = cost;
+          bestIdx = i;
         }
       }
 
-      if (cheapestIdx === -1) break;
-      remaining -= cheapestCost;
-      totalCost += cheapestCost;
+      if (bestIdx === -1) break;
+      remaining -= bestCost;
+      totalCost += bestCost;
       count += 1;
-      simLevels[cheapestIdx].level = (simLevels[cheapestIdx].level + 1) as 1 | 2 | 3;
+      simLevels[bestIdx].level = (simLevels[bestIdx].level + 1) as 1 | 2 | 3;
     }
 
     return { count, totalCost };

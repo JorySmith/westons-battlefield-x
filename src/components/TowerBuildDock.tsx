@@ -72,7 +72,7 @@ export function TowerBuildDock({
         disabled={!canUpgradeAll}
         title={
           canUpgradeAll
-            ? `Upgrade ${upgradableCount} turret${upgradableCount === 1 ? '' : 's'} cheapest-first (${upgradableTotalCost} CR)`
+            ? `Upgrades your most effective affordable turrets first (${upgradableCount} • ${upgradableTotalCost} CR)`
             : 'No affordable turret upgrades available'
         }
       >

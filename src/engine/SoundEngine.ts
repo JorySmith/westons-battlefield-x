@@ -263,7 +263,6 @@ export class SoundEngine {
 
     if (muted) {
       this.stopMusicLoop();
-      this.cancelSpeech();
       this.emitLyric(null);
     } else if (this.ctx && !this.destroyed) {
       this.startMusicLoop();
@@ -283,7 +282,6 @@ export class SoundEngine {
     this.currentMapId = mapId;
 
     if (changed) {
-      this.cancelSpeech();
       this.emitLyric(null);
       if (this.ctx && !this.musicMuted && !this.destroyed) {
         this.startMusicLoop();
@@ -1001,7 +999,6 @@ export class SoundEngine {
   public destroy(): void {
     this.destroyed = true;
     this.stopMusicLoop();
-    this.cancelSpeech();
     this.emitLyric(null);
     this.lyricListener = null;
 
@@ -1215,15 +1212,12 @@ export class SoundEngine {
       );
     }
 
-    // Map-synced lyrics & vocal chant
+    // Map-synced on-screen lyrics
     if (track.lyrics) {
       const cycleStep = this.musicStep % track.lyrics.cycleSteps;
       if (Object.prototype.hasOwnProperty.call(track.lyrics.steps, cycleStep)) {
         const phrase = track.lyrics.steps[cycleStep];
         this.emitLyric(phrase);
-        if (phrase) {
-          this.speakLyric(phrase, this.currentMapId, track.lyrics);
-        }
       }
     }
 
@@ -1403,7 +1397,7 @@ export class SoundEngine {
     slap.stop(t + 0.05);
   }
 
-  // ---- Lyrics & Speech Synthesis ----
+  // ---- Lyrics ----
 
   private emitLyric(line: string | null): void {
     if (this.lastLyric === line) return;
@@ -1414,38 +1408,6 @@ export class SoundEngine {
       } catch {
         // Ignore listener errors
       }
-    }
-  }
-
-  private speakLyric(line: string, mapId: MapId, config: MapLyricConfig): void {
-    if (this.destroyed || this.musicMuted || this.currentMapId !== mapId) return;
-    try {
-      if (
-        typeof window === 'undefined' ||
-        !('speechSynthesis' in window) ||
-        typeof SpeechSynthesisUtterance === 'undefined'
-      ) {
-        return;
-      }
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(line);
-      utterance.rate = config.rate;
-      utterance.pitch = config.pitch;
-      utterance.volume = config.volume;
-      utterance.lang = 'en-US';
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      // Speech synthesis may be unavailable or blocked on some browsers
-    }
-  }
-
-  private cancelSpeech(): void {
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    } catch {
-      // Ignore
     }
   }
 }
