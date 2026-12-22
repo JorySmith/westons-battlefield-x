@@ -27,6 +27,8 @@ const INITIAL_HUD: GameHudState = {
   status: 'playing',
   selectedBuildTower: null,
   selectedTower: null,
+  upgradableCount: 0,
+  upgradableTotalCost: 0,
   pendingPlacement: null,
   nextWaveTitle: null,
   nextWaveBonus: 0,
@@ -208,6 +210,10 @@ export default function App() {
     engineRef.current?.upgradeSelectedTower();
   }, []);
 
+  const handleUpgradeAll = useCallback(() => {
+    engineRef.current?.upgradeAllAvailable();
+  }, []);
+
   const handleSellTower = useCallback(() => {
     engineRef.current?.sellSelectedTower();
   }, []);
@@ -381,7 +387,10 @@ export default function App() {
           <TowerBuildDock
             credits={hud.credits}
             selectedBuildTower={hud.selectedBuildTower}
+            upgradableCount={hud.upgradableCount}
+            upgradableTotalCost={hud.upgradableTotalCost}
             onSelectTower={handleSelectBuildTower}
+            onUpgradeAll={handleUpgradeAll}
           />
 
           <TowerInspector

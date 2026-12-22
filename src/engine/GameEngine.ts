@@ -441,6 +441,82 @@ export class GameEngine {
     this.emitHudState();
   }
 
+  public upgradeAllAvailable(): void {
+    this.sound.unlock();
+    if (this.status !== 'playing') return;
+
+    let upgradedAny = false;
+    while (true) {
+      let cheapestTower: PlacedTower | null = null;
+      let cheapestCost = Infinity;
+
+      for (const tower of this.towers) {
+        if (tower.level >= 3) continue;
+        const cfg = TOWER_CONFIGS[tower.type];
+        const nextStats = tower.level === 1 ? cfg.levels[1] : cfg.levels[2];
+        const cost = nextStats.upgradeCost ?? 0;
+        if (cost <= this.credits && cost < cheapestCost) {
+          cheapestCost = cost;
+          cheapestTower = tower;
+        }
+      }
+
+      if (!cheapestTower) break;
+
+      this.credits -= cheapestCost;
+      cheapestTower.level = (cheapestTower.level + 1) as 1 | 2 | 3;
+      cheapestTower.totalInvested += cheapestCost;
+
+      const isMax = cheapestTower.level === 3;
+      const fxColor = isMax ? '#fbbf24' : '#7dd3fc';
+      this.spawnShockwave(cheapestTower.x, cheapestTower.y, TILE_SIZE * (isMax ? 1.05 : 0.9), fxColor, 0.38, 0.22);
+      this.spawnParticles(cheapestTower.x, cheapestTower.y, fxColor, isMax ? 16 : 12, 105);
+      this.spawnFloatingText(
+        cheapestTower.x,
+        cheapestTower.y - 20,
+        isMax ? '★ MAX' : 'LVL 2',
+        isMax ? '#fde047' : '#e0f2fe'
+      );
+      upgradedAny = true;
+    }
+
+    if (!upgradedAny) return;
+    this.sound.playUpgradeTower();
+    this.emitHudState();
+  }
+
+  private computeUpgradableSummary(): { count: number; totalCost: number } {
+    let remaining = this.credits;
+    let count = 0;
+    let totalCost = 0;
+    const simLevels = this.towers.map((t) => ({ type: t.type, level: t.level as 1 | 2 | 3 }));
+
+    while (true) {
+      let cheapestIdx = -1;
+      let cheapestCost = Infinity;
+
+      for (let i = 0; i < simLevels.length; i++) {
+        const item = simLevels[i];
+        if (item.level >= 3) continue;
+        const cfg = TOWER_CONFIGS[item.type];
+        const nextStats = item.level === 1 ? cfg.levels[1] : cfg.levels[2];
+        const cost = nextStats.upgradeCost ?? 0;
+        if (cost <= remaining && cost < cheapestCost) {
+          cheapestCost = cost;
+          cheapestIdx = i;
+        }
+      }
+
+      if (cheapestIdx === -1) break;
+      remaining -= cheapestCost;
+      totalCost += cheapestCost;
+      count += 1;
+      simLevels[cheapestIdx].level = (simLevels[cheapestIdx].level + 1) as 1 | 2 | 3;
+    }
+
+    return { count, totalCost };
+  }
+
   public sellSelectedTower(): void {
     this.sound.unlock();
     if (this.status !== 'playing' || !this.selectedTowerId) return;
@@ -2077,6 +2153,8 @@ export class GameEngine {
       };
     }
 
+    const upgradable = this.computeUpgradableSummary();
+
     this.onHudUpdate({
       mapId: this.currentMap.id,
       credits: this.credits,
@@ -2093,6 +2171,8 @@ export class GameEngine {
       selectedBuildTower: this.selectedBuildTower,
       pendingPlacement: pendingPlacementHud,
       selectedTower: this.buildSelectedTowerInfo(),
+      upgradableCount: upgradable.count,
+      upgradableTotalCost: upgradable.totalCost,
       nextWaveTitle: nextWaveCfg?.title ?? null,
       nextWaveBonus: nextWaveCfg?.clearBonus ?? 0,
       nextWavePreview: buildWavePreview(nextWaveCfg),

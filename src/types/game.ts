@@ -241,6 +241,8 @@ export interface GameHudState {
     cost: number;
   } | null;
   selectedTower: SelectedTowerInfo | null;
+  upgradableCount: number;
+  upgradableTotalCost: number;
   nextWaveTitle: string | null;
   nextWaveBonus: number;
   nextWavePreview: WavePreviewItem[];

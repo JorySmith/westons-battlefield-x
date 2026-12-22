@@ -5,14 +5,22 @@ import { TowerType } from '../types/game';
 interface TowerBuildDockProps {
   credits: number;
   selectedBuildTower: TowerType | null;
+  upgradableCount: number;
+  upgradableTotalCost: number;
   onSelectTower: (type: TowerType | null) => void;
+  onUpgradeAll: () => void;
 }
 
 export function TowerBuildDock({
   credits,
   selectedBuildTower,
+  upgradableCount,
+  upgradableTotalCost,
   onSelectTower,
+  onUpgradeAll,
 }: TowerBuildDockProps) {
+  const canUpgradeAll = upgradableCount > 0;
+
   return (
     <section className="panel build-dock-panel" aria-label="Tower Build Dock">
       <div className="panel-header">
@@ -56,6 +64,25 @@ export function TowerBuildDock({
           );
         })}
       </div>
+
+      <button
+        type="button"
+        className={`upgrade-all-btn${canUpgradeAll ? ' ready' : ''}`}
+        onClick={onUpgradeAll}
+        disabled={!canUpgradeAll}
+        title={
+          canUpgradeAll
+            ? `Upgrade ${upgradableCount} turret${upgradableCount === 1 ? '' : 's'} cheapest-first (${upgradableTotalCost} CR)`
+            : 'No affordable turret upgrades available'
+        }
+      >
+        <span className="upgrade-all-label">UPGRADE ALL AVAILABLE!</span>
+        {canUpgradeAll && (
+          <span className="upgrade-all-meta">
+            ({upgradableCount} • {upgradableTotalCost} CR)
+          </span>
+        )}
+      </button>
     </section>
   );
 }
