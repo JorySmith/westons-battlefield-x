@@ -148,9 +148,9 @@ export const WAVES: WaveConfig[] = [
   },
 ];
 
-// Increase enemy HP by 20% every wave (Wave 1 = 1.0x, Wave 2 = 1.2x, Wave 3 = 1.44x, ...)
+// Increase enemy HP by 30% every wave (Wave 1 = 1.0x, Wave 2 = 1.3x, Wave 3 = 1.69x, ...)
 export function getWaveHpMultiplier(waveNumber: number): number {
-  return Math.pow(1.2, waveNumber - 1);
+  return Math.pow(1.3, waveNumber - 1);
 }
 
 // Increase enemy HP by 10% after every completed match (Match 1 = 1.0x, Match 2 = 1.1x, Match 3 = 1.21x, ...)
