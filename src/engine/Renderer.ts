@@ -34,6 +34,7 @@ export interface RenderState {
   particles: Particle[];
   floatingTexts: FloatingText[];
   hoverTile: GridCoord | null;
+  pendingPlacement: GridCoord | null;
   selectedBuildTower: TowerType | null;
   canPlaceAtHover: boolean;
   canAffordBuild: boolean;
@@ -903,9 +904,15 @@ export class Renderer {
       }
     }
 
-    // Hover tile highlight
-    if (state.hoverTile) {
-      const { col, row } = state.hoverTile;
+    // Hover / pending placement tile highlight
+    const previewTile =
+      state.selectedBuildTower && state.pendingPlacement
+        ? state.pendingPlacement
+        : state.hoverTile;
+    const isPendingLocked = Boolean(state.selectedBuildTower && state.pendingPlacement);
+
+    if (previewTile) {
+      const { col, row } = previewTile;
       const x = col * TILE_SIZE;
       const y = row * TILE_SIZE;
 
@@ -913,24 +920,35 @@ export class Renderer {
         const isValid = state.canPlaceAtHover && state.canAffordBuild;
         const cfg = TOWER_CONFIGS[state.selectedBuildTower];
         const rangePx = cfg.levels[0].range * TILE_SIZE;
-        const center = tileToCenter(state.hoverTile);
+        const center = tileToCenter(previewTile);
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * 6);
 
         const highlightColor = isValid ? '#00f0ff' : '#ef4444';
         ctx.save();
-        ctx.fillStyle = isValid ? 'rgba(0, 240, 255, 0.14)' : 'rgba(239, 68, 68, 0.2)';
+        ctx.fillStyle = isValid
+          ? isPendingLocked
+            ? `rgba(0, 240, 255, ${0.18 + pulse * 0.08})`
+            : 'rgba(0, 240, 255, 0.14)'
+          : 'rgba(239, 68, 68, 0.2)';
         ctx.fillRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
         ctx.restore();
 
-        this.drawTileBrackets(ctx, col, row, highlightColor, 2);
+        const bracketLineWidth = isPendingLocked ? 2.4 + pulse * 0.8 : 2;
+        this.drawTileBrackets(ctx, col, row, highlightColor, bracketLineWidth);
         this.drawRangeRing(
           ctx,
           center.x,
           center.y,
           rangePx,
           isValid ? cfg.color : '#ef4444',
-          isValid ? 0.08 : 0.05,
-          isValid ? 0.55 : 0.4
+          isValid ? (isPendingLocked ? 0.11 : 0.08) : 0.05,
+          isValid ? (isPendingLocked ? 0.72 : 0.55) : 0.4
         );
+
+        // Crisp pulsing confirmation ring when touch-locked on a valid tile
+        if (isPendingLocked && isValid) {
+          this.drawPendingConfirmRing(ctx, center.x, center.y, cfg.color, state.time);
+        }
       } else {
         // Subtle hover cursor when inspecting
         ctx.save();
@@ -940,6 +958,48 @@ export class Renderer {
         ctx.restore();
       }
     }
+  }
+
+  private drawPendingConfirmRing(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    color: string,
+    time: number
+  ): void {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5.5);
+    const wave = (time * 1.15) % 1;
+
+    ctx.save();
+
+    // Expanding outer confirmation pulse ripple
+    const rippleRadius = TILE_SIZE * 0.48 + wave * (TILE_SIZE * 0.34);
+    ctx.beginPath();
+    ctx.arc(x, y, rippleRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = '#00f0ff';
+    ctx.globalAlpha = (1 - wave) * 0.55;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Crisp locked inner confirmation ring
+    const ringRadius = TILE_SIZE * 0.48 + pulse * 2.2;
+    ctx.beginPath();
+    ctx.arc(x, y, ringRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.7 + pulse * 0.3;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Bright crisp cyan highlight halo
+    ctx.beginPath();
+    ctx.arc(x, y, ringRadius + 2.5, 0, Math.PI * 2);
+    ctx.strokeStyle = '#a5f3fc';
+    ctx.globalAlpha = 0.35 + pulse * 0.35;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   private drawRangeRing(
@@ -1026,9 +1086,11 @@ export class Renderer {
   }
 
   private drawBuildGhost(ctx: CanvasRenderingContext2D, state: RenderState): void {
-    if (!state.selectedBuildTower || !state.hoverTile) return;
-    const center = tileToCenter(state.hoverTile);
-    const alpha = state.canPlaceAtHover && state.canAffordBuild ? 0.65 : 0.35;
+    const previewTile = state.pendingPlacement ?? state.hoverTile;
+    if (!state.selectedBuildTower || !previewTile) return;
+    const center = tileToCenter(previewTile);
+    const isValid = state.canPlaceAtHover && state.canAffordBuild;
+    const alpha = isValid ? (state.pendingPlacement ? 0.78 : 0.65) : 0.35;
     this.drawTowerGeometry(
       ctx,
       center.x,
@@ -1903,7 +1965,12 @@ export class Renderer {
     npc: DesertNpcState,
     time: number
   ): void {
+    if (npc.mode === 'respawning') return;
+
     const isMeanMugging = npc.mode === 'mean_mug';
+    const isCharging = npc.mode === 'charging';
+    const isFighting = npc.mode === 'fighting';
+    const isCombat = isCharging || isFighting;
 
     // Smooth springy pop-in/out scale during mean-mug
     let scale = 1;
@@ -1913,24 +1980,33 @@ export class Renderer {
       const popOut = Math.min(1, npc.modeTimer / 0.18);
       const ease = Math.min(popIn, popOut);
       scale = 1 + 0.32 * ease;
+    } else if (isFighting) {
+      scale = 1.08 + (npc.slashTimer > 0 ? 0.06 : 0);
     }
 
     const stride = isMeanMugging ? 0 : Math.sin(npc.walkPhase);
-    const bob = isMeanMugging ? 0 : Math.abs(Math.cos(npc.walkPhase)) * 1.8;
+    const bob = isMeanMugging ? 0 : Math.abs(Math.cos(npc.walkPhase)) * (isCharging ? 2.6 : 1.8);
 
     ctx.save();
     ctx.translate(npc.x, npc.y);
 
-    // Subtle menacing crimson aura when mean-mugging
-    if (isMeanMugging) {
-      const auraPulse = 1 + Math.sin(time * 10) * 0.08;
-      const aura = ctx.createRadialGradient(0, -4, 4, 0, -4, 30 * auraPulse);
-      aura.addColorStop(0, 'rgba(220, 38, 38, 0.38)');
-      aura.addColorStop(0.6, 'rgba(127, 29, 29, 0.16)');
-      aura.addColorStop(1, 'rgba(127, 29, 29, 0)');
+    // Subtle menacing crimson aura when mean-mugging or fiery combat aura when dueling
+    if (isMeanMugging || isCombat) {
+      const auraPulse = 1 + Math.sin(time * (isCombat ? 14 : 10)) * 0.08;
+      const auraRadius = (isCombat ? 24 : 30) * auraPulse;
+      const aura = ctx.createRadialGradient(0, -4, 4, 0, -4, auraRadius);
+      if (isCombat) {
+        aura.addColorStop(0, 'rgba(251, 191, 36, 0.36)');
+        aura.addColorStop(0.6, 'rgba(234, 88, 12, 0.18)');
+        aura.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      } else {
+        aura.addColorStop(0, 'rgba(220, 38, 38, 0.38)');
+        aura.addColorStop(0.6, 'rgba(127, 29, 29, 0.16)');
+        aura.addColorStop(1, 'rgba(127, 29, 29, 0)');
+      }
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(0, -4, 30 * auraPulse, 0, Math.PI * 2);
+      ctx.arc(0, -4, auraRadius, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1982,7 +2058,7 @@ export class Renderer {
     }
 
     // Bronze/sand warrior tunic
-    ctx.fillStyle = '#d6a364';
+    ctx.fillStyle = npc.hitFlash > 0.25 ? '#fca5a5' : '#d6a364';
     ctx.strokeStyle = '#5c2d0e';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
@@ -2061,6 +2137,35 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.restore();
+
+    // Animated bright spear/sword slash arc during melee strikes
+    if (npc.slashTimer > 0) {
+      const slashProgress = 1 - Math.min(1, npc.slashTimer / 0.26);
+      const slashAlpha = Math.max(0, 1 - slashProgress * 0.9);
+      const startAngle = npc.slashAngle - 1.05 + slashProgress * 0.35;
+      const endAngle = npc.slashAngle + 1.05 + slashProgress * 0.35;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+
+      // Outer fiery amber slash glow
+      ctx.beginPath();
+      ctx.arc(0, -2, 22 + slashProgress * 4, startAngle, endAngle);
+      ctx.strokeStyle = '#f97316';
+      ctx.globalAlpha = slashAlpha * 0.55;
+      ctx.lineWidth = 7 * (1 - slashProgress * 0.4);
+      ctx.stroke();
+
+      // Bright golden-white blade arc
+      ctx.beginPath();
+      ctx.arc(0, -2, 21 + slashProgress * 4, startAngle + 0.12, endAngle);
+      ctx.strokeStyle = '#fef9c3';
+      ctx.globalAlpha = slashAlpha * 0.95;
+      ctx.lineWidth = 3 * (1 - slashProgress * 0.35);
+      ctx.stroke();
+
+      ctx.restore();
+    }
 
     // Head & expressive face
     if (isMeanMugging) {
@@ -2173,6 +2278,22 @@ export class Renderer {
     }
 
     ctx.restore();
+
+    // Warrior HP bar above head while in combat or regenerating
+    if (isCombat || npc.hp < npc.maxHp) {
+      const hpRatio = npc.maxHp > 0 ? Math.max(0, Math.min(1, npc.hp / npc.maxHp)) : 0;
+      const barW = 28;
+      const barH = 4;
+      const barX = -barW / 2;
+      const barY = -26;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+      ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#facc15' : '#ef4444';
+      ctx.fillRect(barX, barY, barW * hpRatio, barH);
+      ctx.restore();
+    }
 
     // Crisp comic speech bubble floating above him during mean_mug
     if (isMeanMugging) {

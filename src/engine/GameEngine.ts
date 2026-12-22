@@ -50,6 +50,16 @@ const AUTO_WAVE_DELAY = 2.5;
 const HUD_THROTTLE_INTERVAL = 0.1;
 
 const DESERT_NPC_SPEED = 45;
+const DESERT_NPC_CHARGE_SPEED = 135;
+const DESERT_NPC_MAX_HP = 280;
+const DESERT_NPC_ENGAGE_RANGE = 240;
+const DESERT_NPC_MELEE_RANGE = 28;
+const DESERT_NPC_ATTACK_INTERVAL = 0.45;
+const DESERT_NPC_WARRIOR_DMG = 58;
+const DESERT_NPC_ENEMY_DMG = 34;
+const DESERT_NPC_HEAVY_ENEMY_DMG = 55;
+const DESERT_NPC_RESPAWN_TIME = 12;
+const DESERT_NPC_HP_REGEN_PER_SEC = 14;
 const DESERT_NPC_MEAN_MUG_DURATION = 2.8;
 const DESERT_NPC_MIN_X = 60;
 const DESERT_NPC_MAX_X = 900;
@@ -63,6 +73,12 @@ const DESERT_NPC_MEAN_MUG_LINES: readonly string[] = [
   "I'm watching you...",
   'Place it better.',
 ];
+const DESERT_NPC_BATTLE_CRIES: readonly string[] = [
+  '1v1 ME!',
+  'FOR THE DUNES!',
+  'COME HERE!',
+];
+const DESERT_NPC_VICTORY_QUIPS: readonly string[] = ['Too easy.', 'Next!'];
 
 export interface DesertNpcState {
   x: number;
@@ -71,10 +87,19 @@ export interface DesertNpcState {
   targetY: number;
   facing: 1 | -1;
   walkPhase: number;
-  mode: 'walking' | 'mean_mug';
+  hp: number;
+  maxHp: number;
+  mode: 'walking' | 'mean_mug' | 'charging' | 'fighting' | 'respawning';
   modeTimer: number;
   meanMugLine: string;
   dustTimer: number;
+  duelEnemyId: string | null;
+  attackCooldown: number;
+  duelCooldown: number;
+  slashTimer: number;
+  slashAngle: number;
+  respawnTimer: number;
+  hitFlash: number;
 }
 
 export class GameEngine {
@@ -108,6 +133,8 @@ export class GameEngine {
 
   // Selection & pointer state
   private hoverTile: GridCoord | null = null;
+  private pendingPlacement: { col: number; row: number } | null = null;
+  private isTouchDragging = false;
   private selectedBuildTower: TowerType | null = null;
   private selectedTowerId: string | null = null;
 
@@ -143,6 +170,8 @@ export class GameEngine {
     this.canvas.addEventListener('pointermove', this.handlePointerMove);
     this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.addEventListener('pointerup', this.handlePointerUp);
+    this.canvas.addEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.addEventListener('contextmenu', this.handleContextMenu);
 
     this.emitHudState();
@@ -159,6 +188,8 @@ export class GameEngine {
     this.canvas.removeEventListener('pointermove', this.handlePointerMove);
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.removeEventListener('pointerup', this.handlePointerUp);
+    this.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
   }
 
@@ -222,6 +253,8 @@ export class GameEngine {
     // Clear in-flight projectiles and transient beams cleanly
     this.projectiles = [];
     this.beams = [];
+    this.pendingPlacement = null;
+    this.isTouchDragging = false;
 
     if (newMap.id === 'desert') {
       this.desertNpc = this.createDesertNpc();
@@ -234,6 +267,8 @@ export class GameEngine {
 
   public selectBuildTower(type: TowerType | null): void {
     if (this.status !== 'playing') return;
+    this.pendingPlacement = null;
+    this.isTouchDragging = false;
     if (this.selectedBuildTower === type) {
       this.selectedBuildTower = null;
     } else {
@@ -242,6 +277,33 @@ export class GameEngine {
         this.selectedTowerId = null;
       }
     }
+    this.emitHudState();
+  }
+
+  public confirmPendingPlacement(): void {
+    if (this.status !== 'playing' || !this.pendingPlacement || !this.selectedBuildTower) return;
+
+    const { col, row } = this.pendingPlacement;
+    const cfg = TOWER_CONFIGS[this.selectedBuildTower];
+    if (!this.canPlaceTowerAt(col, row)) return;
+    if (this.credits < cfg.cost) {
+      const center = tileToCenter({ col, row });
+      this.spawnFloatingText(center.x, center.y - 10, 'INSUFFICIENT CREDITS', '#ef4444');
+      return;
+    }
+
+    this.placeTowerAt({ col, row }, this.selectedBuildTower);
+    this.pendingPlacement = null;
+    this.isTouchDragging = false;
+    this.hoverTile = null;
+    this.emitHudState();
+  }
+
+  public cancelPendingPlacement(): void {
+    if (this.pendingPlacement === null && !this.isTouchDragging) return;
+    this.pendingPlacement = null;
+    this.isTouchDragging = false;
+    this.hoverTile = null;
     this.emitHudState();
   }
 
@@ -346,9 +408,15 @@ export class GameEngine {
   }
 
   public cancelSelection(): void {
-    if (this.selectedBuildTower !== null || this.selectedTowerId !== null) {
+    if (
+      this.selectedBuildTower !== null ||
+      this.selectedTowerId !== null ||
+      this.pendingPlacement !== null
+    ) {
       this.selectedBuildTower = null;
       this.selectedTowerId = null;
+      this.pendingPlacement = null;
+      this.isTouchDragging = false;
       this.emitHudState();
     }
   }
@@ -371,6 +439,9 @@ export class GameEngine {
 
     this.selectedBuildTower = null;
     this.selectedTowerId = null;
+    this.pendingPlacement = null;
+    this.isTouchDragging = false;
+    this.hoverTile = null;
 
     this.towers = [];
     this.enemies = [];
@@ -403,10 +474,6 @@ export class GameEngine {
     if (!this.isPaused && this.status === 'playing') {
       const simDt = rawDt * this.speed;
       this.update(simDt);
-    }
-
-    if (!this.isPaused && this.currentMap.id === 'desert') {
-      this.updateDesertNpc(rawDt);
     }
 
     this.renderFrame();
@@ -453,6 +520,13 @@ export class GameEngine {
     // Update projectiles
     if (this.updateProjectiles(dt)) {
       hudDirty = true;
+    }
+
+    // Update roaming/dueling Desert NPC Warrior
+    if (this.currentMap.id === 'desert') {
+      if (this.updateDesertNpc(dt)) {
+        hudDirty = true;
+      }
     }
 
     // Update visual effects
@@ -575,6 +649,8 @@ export class GameEngine {
       this.status = 'defeat';
       this.waveActive = false;
       this.selectedBuildTower = null;
+      this.pendingPlacement = null;
+      this.isTouchDragging = false;
     }
   }
 
@@ -1035,6 +1111,8 @@ export class GameEngine {
     if (this.wave >= WAVES.length) {
       this.status = 'victory';
       this.selectedBuildTower = null;
+      this.pendingPlacement = null;
+      this.isTouchDragging = false;
     } else if (this.autoWave) {
       this.autoWaveTimer = AUTO_WAVE_DELAY;
     }
@@ -1146,10 +1224,19 @@ export class GameEngine {
       targetY: target.y,
       facing: target.x >= startX ? 1 : -1,
       walkPhase: 0,
+      hp: DESERT_NPC_MAX_HP,
+      maxHp: DESERT_NPC_MAX_HP,
       mode: 'walking',
       modeTimer: 5.5 + Math.random() * 2.5,
       meanMugLine: DESERT_NPC_MEAN_MUG_LINES[0],
       dustTimer: 0.2,
+      duelEnemyId: null,
+      attackCooldown: 0,
+      duelCooldown: 2.5,
+      slashTimer: 0,
+      slashAngle: 0,
+      respawnTimer: 0,
+      hitFlash: 0,
     };
   }
 
@@ -1167,11 +1254,195 @@ export class GameEngine {
     };
   }
 
-  private updateDesertNpc(dt: number): void {
+  private updateDesertNpc(dt: number): boolean {
     if (!this.desertNpc) {
       this.desertNpc = this.createDesertNpc();
     }
     const npc = this.desertNpc;
+
+    if (npc.duelCooldown > 0) {
+      npc.duelCooldown = Math.max(0, npc.duelCooldown - dt);
+    }
+    if (npc.slashTimer > 0) {
+      npc.slashTimer = Math.max(0, npc.slashTimer - dt);
+    }
+    if (npc.hitFlash > 0) {
+      npc.hitFlash = Math.max(0, npc.hitFlash - dt * 5);
+    }
+
+    // Respawning after falling in combat
+    if (npc.mode === 'respawning') {
+      npc.respawnTimer -= dt;
+      if (npc.respawnTimer <= 0) {
+        npc.hp = npc.maxHp;
+        npc.x = 120 + Math.random() * 720;
+        npc.y = 100 + Math.random() * 360;
+        const nextTarget = this.pickDesertNpcTarget(npc.x, npc.y);
+        npc.targetX = nextTarget.x;
+        npc.targetY = nextTarget.y;
+        npc.facing = nextTarget.x >= npc.x ? 1 : -1;
+        npc.mode = 'walking';
+        npc.modeTimer = 5 + Math.random() * 3;
+        npc.duelCooldown = 4;
+        npc.duelEnemyId = null;
+
+        this.spawnShockwave(npc.x, npc.y, 34, '#fbbf24', 0.38, 0.22);
+        this.spawnParticles(npc.x, npc.y, '#e6c08a', 14, 95);
+        this.spawnFloatingText(npc.x, npc.y - 22, "I'M BACK!", '#fde047');
+      }
+      return false;
+    }
+
+    // Sprinting toward a challenged enemy
+    if (npc.mode === 'charging') {
+      const target = this.enemies.find((e) => e.id === npc.duelEnemyId && e.hp > 0);
+      if (!target) {
+        npc.duelEnemyId = null;
+        npc.mode = 'walking';
+        npc.modeTimer = 4 + Math.random() * 3;
+        npc.duelCooldown = 3;
+        return false;
+      }
+
+      const dx = target.x - npc.x;
+      const dy = target.y - npc.y;
+      const dist = Math.hypot(dx, dy);
+      if (Math.abs(dx) > 0.5) {
+        npc.facing = dx >= 0 ? 1 : -1;
+      }
+      npc.slashAngle = Math.atan2(dy, dx);
+
+      if (dist <= DESERT_NPC_MELEE_RANGE) {
+        npc.mode = 'fighting';
+        npc.attackCooldown = 0.1;
+        return false;
+      }
+
+      const step = Math.min(dist, DESERT_NPC_CHARGE_SPEED * dt);
+      const inv = 1 / dist;
+      const vx = dx * inv;
+      const vy = dy * inv;
+      npc.x += vx * step;
+      npc.y += vy * step;
+      npc.walkPhase += dt * 13.5;
+
+      // Rapid sand dust cloud behind his sprint
+      npc.dustTimer -= dt;
+      if (npc.dustTimer <= 0) {
+        npc.dustTimer = 0.09;
+        for (let i = 0; i < 2; i++) {
+          const maxLife = 0.28 + Math.random() * 0.18;
+          this.particles.push({
+            x: npc.x - vx * 7 + (Math.random() - 0.5) * 4,
+            y: npc.y + 12 + (Math.random() - 0.5) * 3,
+            vx: -vx * (22 + Math.random() * 20) + (Math.random() - 0.5) * 16,
+            vy: -vy * (12 + Math.random() * 10) - (6 + Math.random() * 10),
+            size: 2.1 + Math.random() * 1.8,
+            color: i === 0 ? '#f3d5a5' : '#d97706',
+            life: maxLife,
+            maxLife,
+          });
+        }
+      }
+      return false;
+    }
+
+    // Trading melee blows to the death
+    if (npc.mode === 'fighting') {
+      const target = this.enemies.find((e) => e.id === npc.duelEnemyId && e.hp > 0);
+      if (!target) {
+        npc.duelEnemyId = null;
+        npc.mode = 'walking';
+        npc.modeTimer = 5.5 + Math.random() * 2.5;
+        npc.duelCooldown = 10 + Math.random() * 5;
+        return false;
+      }
+
+      const dx = target.x - npc.x;
+      const dy = target.y - npc.y;
+      const dist = Math.hypot(dx, dy);
+      if (Math.abs(dx) > 0.5) {
+        npc.facing = dx >= 0 ? 1 : -1;
+      }
+      npc.slashAngle = Math.atan2(dy, dx);
+
+      // Keep melee lock if enemy drifts slightly
+      if (dist > 22) {
+        const step = Math.min(dist - 18, DESERT_NPC_CHARGE_SPEED * dt);
+        const inv = 1 / dist;
+        npc.x += dx * inv * step;
+        npc.y += dy * inv * step;
+        npc.walkPhase += dt * 10;
+      }
+
+      // Heavily slow dueling enemy to 0.2x speed while locked in combat
+      target.slowFactor = Math.max(target.slowFactor, 0.8);
+      target.slowTimer = Math.max(target.slowTimer, 0.3);
+
+      npc.attackCooldown -= dt;
+      if (npc.attackCooldown <= 0) {
+        npc.attackCooldown = DESERT_NPC_ATTACK_INTERVAL;
+        npc.slashTimer = 0.26;
+
+        const clashX = (npc.x + target.x) * 0.5;
+        const clashY = (npc.y + target.y) * 0.5;
+        this.spawnParticles(clashX, clashY, '#fef08a', 8, 130);
+        this.spawnParticles(clashX, clashY, '#f97316', 5, 105);
+        this.spawnShockwave(clashX, clashY, 20, '#fbbf24', 0.18, 0.15);
+
+        // Warrior strikes enemy
+        this.applyDamage(target, DESERT_NPC_WARRIOR_DMG, null);
+        this.spawnFloatingText(
+          target.x + (Math.random() - 0.5) * 10,
+          target.y - target.radius - 12,
+          `-${DESERT_NPC_WARRIOR_DMG}`,
+          '#fef08a'
+        );
+
+        if (target.hp <= 0) {
+          const quip =
+            DESERT_NPC_VICTORY_QUIPS[
+              Math.floor(Math.random() * DESERT_NPC_VICTORY_QUIPS.length)
+            ];
+          this.spawnFloatingText(npc.x, npc.y - 28, quip, '#fde047');
+          npc.duelEnemyId = null;
+          npc.mode = 'walking';
+          npc.modeTimer = 5.5 + Math.random() * 2.5;
+          npc.duelCooldown = 10 + Math.random() * 5;
+          return true;
+        }
+
+        // Enemy counter-strikes warrior
+        const enemyDmg =
+          target.type === 'juggernaut' || target.isBoss
+            ? DESERT_NPC_HEAVY_ENEMY_DMG
+            : DESERT_NPC_ENEMY_DMG;
+        npc.hp = Math.max(0, npc.hp - enemyDmg);
+        npc.hitFlash = 1;
+        this.spawnParticles(npc.x, npc.y - 4, '#ef4444', 7, 115);
+        this.spawnFloatingText(
+          npc.x + (Math.random() - 0.5) * 10,
+          npc.y - 26,
+          `-${enemyDmg}`,
+          '#ff5c7c'
+        );
+
+        if (npc.hp <= 0) {
+          // Dramatic warrior defeat burst
+          this.spawnShockwave(npc.x, npc.y, 44, '#f97316', 0.45, 0.25);
+          this.spawnParticles(npc.x, npc.y, '#e6c08a', 20, 145);
+          this.spawnParticles(npc.x, npc.y, '#ef4444', 12, 130);
+          this.spawnParticles(npc.x, npc.y, '#fde047', 10, 120);
+          this.spawnFloatingText(npc.x, npc.y - 20, "I'll be back...", '#fca5a5');
+          npc.duelEnemyId = null;
+          npc.mode = 'respawning';
+          npc.respawnTimer = DESERT_NPC_RESPAWN_TIME;
+          return false;
+        }
+      }
+      return false;
+    }
+
     npc.modeTimer -= dt;
 
     if (npc.mode === 'mean_mug') {
@@ -1185,7 +1456,42 @@ export class GameEngine {
           npc.facing = nextTarget.x >= npc.x ? 1 : -1;
         }
       }
-      return;
+      return false;
+    }
+
+    // Slowly regenerate HP while walking
+    if (npc.hp < npc.maxHp) {
+      npc.hp = Math.min(npc.maxHp, npc.hp + DESERT_NPC_HP_REGEN_PER_SEC * dt);
+    }
+
+    // Look for an enemy within 240px to challenge to a duel
+    if (npc.duelCooldown <= 0 && this.enemies.length > 0) {
+      let nearest: EnemyEntity | null = null;
+      let bestDistSq = DESERT_NPC_ENGAGE_RANGE * DESERT_NPC_ENGAGE_RANGE;
+      for (const enemy of this.enemies) {
+        if (enemy.hp <= 0) continue;
+        const dx = enemy.x - npc.x;
+        const dy = enemy.y - npc.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq <= bestDistSq) {
+          bestDistSq = dSq;
+          nearest = enemy;
+        }
+      }
+
+      if (nearest) {
+        npc.mode = 'charging';
+        npc.duelEnemyId = nearest.id;
+        if (Math.abs(nearest.x - npc.x) > 0.5) {
+          npc.facing = nearest.x >= npc.x ? 1 : -1;
+        }
+        npc.slashAngle = Math.atan2(nearest.y - npc.y, nearest.x - npc.x);
+        const cry =
+          DESERT_NPC_BATTLE_CRIES[Math.floor(Math.random() * DESERT_NPC_BATTLE_CRIES.length)];
+        this.spawnFloatingText(npc.x, npc.y - 26, cry, '#fbbf24');
+        this.spawnParticles(npc.x, npc.y + 10, '#f3d5a5', 8, 80);
+        return false;
+      }
     }
 
     // Trigger occasional mean-mug pause
@@ -1195,7 +1501,7 @@ export class GameEngine {
       npc.meanMugLine =
         DESERT_NPC_MEAN_MUG_LINES[this.desertNpcLineIndex % DESERT_NPC_MEAN_MUG_LINES.length];
       this.desertNpcLineIndex = (this.desertNpcLineIndex + 1) % DESERT_NPC_MEAN_MUG_LINES.length;
-      return;
+      return false;
     }
 
     // Walk toward patrol destination
@@ -1240,23 +1546,72 @@ export class GameEngine {
         }
       }
     }
+
+    return false;
   }
 
   // --- Pointer Input ---
 
-  private getGridCoordFromEvent(event: PointerEvent): GridCoord | null {
+  private getCanvasPointFromEvent(event: PointerEvent, yOffsetPx = 0): Point | null {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
 
     const scaleX = CANVAS_WIDTH / rect.width;
     const scaleY = CANVAS_HEIGHT / rect.height;
     const x = (event.clientX - rect.left) * scaleX;
-    const y = (event.clientY - rect.top) * scaleY;
+    const rawY = (event.clientY - rect.top) * scaleY;
+    const y =
+      yOffsetPx !== 0 && rawY >= 0 && rawY < CANVAS_HEIGHT
+        ? Math.max(0, Math.min(CANVAS_HEIGHT - 1, rawY + yOffsetPx))
+        : rawY + yOffsetPx;
 
-    const col = Math.floor(x / TILE_SIZE);
-    const row = Math.floor(y / TILE_SIZE);
+    return { x, y };
+  }
+
+  private getGridCoordFromEvent(event: PointerEvent, yOffsetPx = 0): GridCoord | null {
+    const pt = this.getCanvasPointFromEvent(event, yOffsetPx);
+    if (!pt) return null;
+
+    const col = Math.floor(pt.x / TILE_SIZE);
+    const row = Math.floor(pt.y / TILE_SIZE);
     if (!isInsideGrid(col, row)) return null;
     return { col, row };
+  }
+
+  private placeTowerAt(coord: GridCoord, type: TowerType): PlacedTower {
+    const cfg = TOWER_CONFIGS[type];
+    const center = tileToCenter(coord);
+    const newTower: PlacedTower = {
+      id: `tower_${this.idCounter++}`,
+      type,
+      col: coord.col,
+      row: coord.row,
+      x: center.x,
+      y: center.y,
+      level: 1,
+      totalInvested: cfg.cost,
+      cooldown: 0,
+      angle: -Math.PI / 2,
+      recoil: 0,
+      kills: 0,
+      totalDamage: 0,
+      targeting: 'first',
+    };
+
+    this.credits -= cfg.cost;
+    this.stats.towersBuilt += 1;
+    this.towers.push(newTower);
+
+    this.spawnShockwave(center.x, center.y, TILE_SIZE * 0.75, cfg.color, 0.28, 0.18);
+    this.spawnParticles(center.x, center.y, cfg.color, 10, 80);
+
+    // Keep build tool selected if player can still afford another; otherwise select placed tower
+    if (this.credits < cfg.cost) {
+      this.selectedBuildTower = null;
+      this.selectedTowerId = newTower.id;
+    }
+
+    return newTower;
   }
 
   private canPlaceTowerAt(col: number, row: number): boolean {
@@ -1349,11 +1704,62 @@ export class GameEngine {
   }
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
+    if (event.pointerType !== 'mouse') {
+      event.preventDefault();
+      if (!this.isTouchDragging || !this.selectedBuildTower || this.status !== 'playing') return;
+
+      const coord = this.getGridCoordFromEvent(event, -28);
+      if (!coord) return;
+
+      this.hoverTile = coord;
+      if (
+        !this.pendingPlacement ||
+        this.pendingPlacement.col !== coord.col ||
+        this.pendingPlacement.row !== coord.row
+      ) {
+        this.pendingPlacement = { col: coord.col, row: coord.row };
+        this.emitHudState();
+      }
+      return;
+    }
+
     this.hoverTile = this.getGridCoordFromEvent(event);
   };
 
-  private readonly handlePointerLeave = (): void => {
-    this.hoverTile = null;
+  private readonly handlePointerLeave = (event: PointerEvent): void => {
+    if (event.pointerType === 'mouse' || !this.pendingPlacement) {
+      this.hoverTile = null;
+    }
+  };
+
+  private readonly handlePointerUp = (event: PointerEvent): void => {
+    if (event.pointerType !== 'mouse') {
+      event.preventDefault();
+      if (this.isTouchDragging) {
+        this.isTouchDragging = false;
+        try {
+          if (this.canvas.hasPointerCapture?.(event.pointerId)) {
+            this.canvas.releasePointerCapture(event.pointerId);
+          }
+        } catch {
+          // Ignore capture release errors on detached pointers
+        }
+      }
+    }
+  };
+
+  private readonly handlePointerCancel = (event: PointerEvent): void => {
+    if (event.pointerType !== 'mouse') {
+      event.preventDefault();
+      this.isTouchDragging = false;
+      try {
+        if (this.canvas.hasPointerCapture?.(event.pointerId)) {
+          this.canvas.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // Ignore capture release errors on detached pointers
+      }
+    }
   };
 
   private readonly handleContextMenu = (event: MouseEvent): void => {
@@ -1362,6 +1768,77 @@ export class GameEngine {
   };
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (event.pointerType !== 'mouse') {
+      event.preventDefault();
+      if (this.status !== 'playing') return;
+
+      if (this.selectedBuildTower) {
+        const rawCoord = this.getGridCoordFromEvent(event, 0);
+        const offsetCoord = this.getGridCoordFromEvent(event, -28);
+
+        // Double-tap same pending tile (either directly on the ghost or at the same finger spot) = fast place
+        if (this.pendingPlacement) {
+          const matchesPending =
+            (rawCoord &&
+              rawCoord.col === this.pendingPlacement.col &&
+              rawCoord.row === this.pendingPlacement.row) ||
+            (offsetCoord &&
+              offsetCoord.col === this.pendingPlacement.col &&
+              offsetCoord.row === this.pendingPlacement.row);
+
+          if (
+            matchesPending &&
+            this.canPlaceTowerAt(this.pendingPlacement.col, this.pendingPlacement.row)
+          ) {
+            this.isTouchDragging = false;
+            this.confirmPendingPlacement();
+            return;
+          }
+        }
+
+        const coord = offsetCoord ?? rawCoord;
+        if (!coord) return;
+
+        try {
+          this.canvas.setPointerCapture?.(event.pointerId);
+        } catch {
+          // Ignore pointer capture errors on unsupported devices
+        }
+        this.isTouchDragging = true;
+        this.hoverTile = coord;
+        this.pendingPlacement = { col: coord.col, row: coord.row };
+        this.emitHudState();
+        return;
+      }
+
+      // Touch inspection when no build tower is selected (with finger forgiveness radius)
+      const pt = this.getCanvasPointFromEvent(event, 0);
+      if (!pt) return;
+      const coord = this.getGridCoordFromEvent(event, 0);
+      let existingTower = coord
+        ? this.towers.find((t) => t.col === coord.col && t.row === coord.row)
+        : undefined;
+
+      if (!existingTower) {
+        const maxDist = 0.65 * TILE_SIZE;
+        let bestDistSq = maxDist * maxDist;
+        for (const tower of this.towers) {
+          const dx = tower.x - pt.x;
+          const dy = tower.y - pt.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq <= bestDistSq) {
+            bestDistSq = dSq;
+            existingTower = tower;
+          }
+        }
+      }
+
+      this.selectedTowerId = existingTower ? existingTower.id : null;
+      this.emitHudState();
+      return;
+    }
+
+    // Mouse: preserve existing 1-click instant placement & hover preview
     if (event.button === 2) {
       this.cancelSelection();
       return;
@@ -1377,6 +1854,7 @@ export class GameEngine {
       if (existingTower) {
         // Clicking an existing tower switches to inspecting it
         this.selectedBuildTower = null;
+        this.pendingPlacement = null;
         this.selectedTowerId = existingTower.id;
         this.emitHudState();
         return;
@@ -1390,37 +1868,8 @@ export class GameEngine {
         return;
       }
 
-      const center = tileToCenter(coord);
-      const newTower: PlacedTower = {
-        id: `tower_${this.idCounter++}`,
-        type: this.selectedBuildTower,
-        col: coord.col,
-        row: coord.row,
-        x: center.x,
-        y: center.y,
-        level: 1,
-        totalInvested: cfg.cost,
-        cooldown: 0,
-        angle: -Math.PI / 2,
-        recoil: 0,
-        kills: 0,
-        totalDamage: 0,
-        targeting: 'first',
-      };
-
-      this.credits -= cfg.cost;
-      this.stats.towersBuilt += 1;
-      this.towers.push(newTower);
-
-      this.spawnShockwave(center.x, center.y, TILE_SIZE * 0.75, cfg.color, 0.28, 0.18);
-      this.spawnParticles(center.x, center.y, cfg.color, 10, 80);
-
-      // Keep build tool selected if player can still afford another; otherwise select placed tower
-      if (this.credits < cfg.cost) {
-        this.selectedBuildTower = null;
-        this.selectedTowerId = newTower.id;
-      }
-
+      this.placeTowerAt(coord, this.selectedBuildTower);
+      this.pendingPlacement = null;
       this.emitHudState();
       return;
     }
@@ -1436,8 +1885,10 @@ export class GameEngine {
   // --- Rendering & HUD ---
 
   private renderFrame(): void {
+    const activePending = this.selectedBuildTower ? this.pendingPlacement : null;
+    const previewTile = activePending ?? this.hoverTile;
     const canPlaceAtHover =
-      this.hoverTile !== null && this.canPlaceTowerAt(this.hoverTile.col, this.hoverTile.row);
+      previewTile !== null && this.canPlaceTowerAt(previewTile.col, previewTile.row);
     const canAffordBuild =
       this.selectedBuildTower !== null && this.credits >= TOWER_CONFIGS[this.selectedBuildTower].cost;
 
@@ -1452,6 +1903,7 @@ export class GameEngine {
       particles: this.particles,
       floatingTexts: this.floatingTexts,
       hoverTile: this.hoverTile,
+      pendingPlacement: activePending,
       selectedBuildTower: this.selectedBuildTower,
       canPlaceAtHover,
       canAffordBuild,
@@ -1513,6 +1965,19 @@ export class GameEngine {
 
   private emitHudState(): void {
     const nextWaveCfg = WAVES[this.wave];
+    let pendingPlacementHud: GameHudState['pendingPlacement'] = null;
+    if (this.pendingPlacement && this.selectedBuildTower) {
+      const cost = TOWER_CONFIGS[this.selectedBuildTower].cost;
+      pendingPlacementHud = {
+        col: this.pendingPlacement.col,
+        row: this.pendingPlacement.row,
+        type: this.selectedBuildTower,
+        valid:
+          this.canPlaceTowerAt(this.pendingPlacement.col, this.pendingPlacement.row) &&
+          this.credits >= cost,
+        cost,
+      };
+    }
 
     this.onHudUpdate({
       mapId: this.currentMap.id,
@@ -1528,6 +1993,7 @@ export class GameEngine {
       autoWave: this.autoWave,
       status: this.status,
       selectedBuildTower: this.selectedBuildTower,
+      pendingPlacement: pendingPlacementHud,
       selectedTower: this.buildSelectedTowerInfo(),
       nextWaveTitle: nextWaveCfg?.title ?? null,
       nextWaveBonus: nextWaveCfg?.clearBonus ?? 0,

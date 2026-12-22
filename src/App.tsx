@@ -25,6 +25,7 @@ const INITIAL_HUD: GameHudState = {
   status: 'playing',
   selectedBuildTower: null,
   selectedTower: null,
+  pendingPlacement: null,
   nextWaveTitle: null,
   nextWaveBonus: 0,
   nextWavePreview: [],
@@ -160,6 +161,14 @@ export default function App() {
     engineRef.current?.cancelSelection();
   }, []);
 
+  const handleConfirmPendingPlacement = useCallback(() => {
+    engineRef.current?.confirmPendingPlacement();
+  }, []);
+
+  const handleCancelPendingPlacement = useCallback(() => {
+    engineRef.current?.cancelPendingPlacement();
+  }, []);
+
   const handleSelectMap = useCallback((mapId: MapId) => {
     engineRef.current?.setMap(mapId);
   }, []);
@@ -197,11 +206,46 @@ export default function App() {
               </div>
             )}
 
-            {hud.selectedBuildTower && hud.status === 'playing' && (
-              <div className="arena-pill" role="status">
-                PLACING: {TOWER_CONFIGS[hud.selectedBuildTower].name.toUpperCase()} · CLICK GRID TO
-                DEPLOY · ESC TO CANCEL
+            {hud.pendingPlacement && hud.status === 'playing' && (
+              <div
+                className={`placement-confirm-bar ${hud.pendingPlacement.valid ? 'valid' : 'invalid'}`}
+                role="region"
+                aria-label="Confirm Tower Placement"
+              >
+                {hud.pendingPlacement.valid ? (
+                  <button
+                    type="button"
+                    className="placement-confirm-btn"
+                    onClick={handleConfirmPendingPlacement}
+                  >
+                    ✓ PLACE {TOWER_CONFIGS[hud.pendingPlacement.type].name.toUpperCase()} (
+                    {hud.pendingPlacement.cost} CR)
+                  </button>
+                ) : (
+                  <div className="placement-invalid-badge" role="status">
+                    INVALID TILE — DRAG TO OPEN GRID
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="placement-cancel-btn"
+                  onClick={handleCancelPendingPlacement}
+                >
+                  ✕ CANCEL
+                </button>
               </div>
+            )}
+
+            {hud.selectedBuildTower && !hud.pendingPlacement && hud.status === 'playing' && (
+              <>
+                <div className="arena-pill desktop-place-hint" role="status">
+                  PLACING: {TOWER_CONFIGS[hud.selectedBuildTower].name.toUpperCase()} · CLICK GRID
+                  TO DEPLOY · ESC TO CANCEL
+                </div>
+                <div className="arena-pill touch-place-hint" role="status">
+                  Tap or drag on grid to aim • Tap ✓ to place
+                </div>
+              </>
             )}
 
             {(hud.status === 'victory' || hud.status === 'defeat') && (

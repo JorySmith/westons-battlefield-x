@@ -233,6 +233,13 @@ export interface GameHudState {
   autoWave: boolean;
   status: GameStatus;
   selectedBuildTower: TowerType | null;
+  pendingPlacement: {
+    col: number;
+    row: number;
+    type: TowerType;
+    valid: boolean;
+    cost: number;
+  } | null;
   selectedTower: SelectedTowerInfo | null;
   nextWaveTitle: string | null;
   nextWaveBonus: number;

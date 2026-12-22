@@ -28,9 +28,7 @@ export function TopHud({
     <header className="top-hud">
       <div className="hud-brand">
         <div className="brand-emblem" aria-hidden="true" />
-        <h1 className="brand-title" style={{ fontSize: '13.5px', letterSpacing: '0.1em' }}>
-          WESTON'S BATTLEFIELD X
-        </h1>
+        <h1 className="brand-title">WESTON'S BATTLEFIELD X</h1>
       </div>
 
       <div className="map-switcher" title="Switch map — keeps towers">

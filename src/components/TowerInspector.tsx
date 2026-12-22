@@ -31,7 +31,7 @@ export function TowerInspector({
         <div className="panel-header">
           <span className="panel-title">Tactical Controls</span>
         </div>
-        <div className="tactical-guide">
+        <div className="tactical-guide keyboard-guide">
           <div className="guide-row">
             <span>Select turret</span>
             <span className="guide-keys">1 – 8</span>
@@ -51,6 +51,20 @@ export function TowerInspector({
           <div className="guide-row">
             <span>Inspect turret</span>
             <span className="guide-keys">CLICK</span>
+          </div>
+        </div>
+        <div className="tactical-guide touch-guide">
+          <div className="guide-row">
+            <span>Deploy turret</span>
+            <span className="guide-keys">TAP &amp; DRAG</span>
+          </div>
+          <div className="guide-row">
+            <span>Confirm placement</span>
+            <span className="guide-keys">TAP ✓</span>
+          </div>
+          <div className="guide-row">
+            <span>Inspect / Upgrade</span>
+            <span className="guide-keys">TAP TURRET</span>
           </div>
         </div>
       </section>

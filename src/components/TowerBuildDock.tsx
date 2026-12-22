@@ -14,10 +14,10 @@ export function TowerBuildDock({
   onSelectTower,
 }: TowerBuildDockProps) {
   return (
-    <section className="panel" aria-label="Tower Build Dock">
+    <section className="panel build-dock-panel" aria-label="Tower Build Dock">
       <div className="panel-header">
         <span className="panel-title">Deploy Turrets</span>
-        <span className="panel-hint">[1–8]</span>
+        <span className="panel-hint keyboard-hint">[1–8]</span>
       </div>
 
       <div className="tower-grid">
@@ -43,7 +43,7 @@ export function TowerBuildDock({
                   <span className="tower-dot" aria-hidden="true" />
                   <span className="tower-short-name">{tower.shortName}</span>
                 </div>
-                <span className="hotkey-badge">{tower.hotkey}</span>
+                <span className="hotkey-badge keyboard-hint">{tower.hotkey}</span>
               </div>
 
               <div className="tower-role">{tower.role}</div>
