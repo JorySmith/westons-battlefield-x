@@ -16,6 +16,7 @@ import {
   STARTING_CREDITS,
   WAVES,
   buildWavePreview,
+  getMatchHpMultiplier,
   getWaveHpMultiplier,
 } from '../config/waves';
 import {
@@ -49,6 +50,26 @@ interface PendingSpawn {
 const TARGETING_CYCLE: TargetingMode[] = ['first', 'strongest', 'closest'];
 const AUTO_WAVE_DELAY = 2.5;
 const HUD_THROTTLE_INTERVAL = 0.1;
+const MATCHES_COMPLETED_STORAGE_KEY = 'wbx_matches_completed';
+
+function readCompletedMatches(): number {
+  try {
+    const raw = window.localStorage.getItem(MATCHES_COMPLETED_STORAGE_KEY);
+    if (!raw) return 0;
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeCompletedMatches(count: number): void {
+  try {
+    window.localStorage.setItem(MATCHES_COMPLETED_STORAGE_KEY, String(Math.max(0, Math.floor(count))));
+  } catch {
+    // Ignore storage errors (e.g., Safari private browsing or disabled storage)
+  }
+}
 
 const DESERT_NPC_SPEED = 45;
 const DESERT_NPC_CHARGE_SPEED = 135;
@@ -133,6 +154,8 @@ export class GameEngine {
   private isPaused = false;
   private speed: GameSpeed = 1;
   private status: GameStatus = 'playing';
+  private matchNumber: number = readCompletedMatches() + 1;
+  private matchRecorded = false;
 
   // Selection & pointer state
   private hoverTile: GridCoord | null = null;
@@ -477,6 +500,8 @@ export class GameEngine {
     this.isPaused = false;
     this.speed = 1;
     this.status = 'playing';
+    this.matchNumber = readCompletedMatches() + 1;
+    this.matchRecorded = false;
 
     this.selectedBuildTower = null;
     this.selectedTowerId = null;
@@ -502,6 +527,11 @@ export class GameEngine {
     };
 
     this.emitHudState();
+  }
+
+  public resetMatchScaling(): void {
+    writeCompletedMatches(0);
+    this.restart();
   }
 
   // --- Loop & Simulation ---
@@ -597,7 +627,9 @@ export class GameEngine {
     const pathPoints = this.currentMap.points;
     const start = pathPoints[0];
     const next = pathPoints[1] ?? start;
-    const scaledHp = Math.round(cfg.maxHp * getWaveHpMultiplier(this.wave));
+    const scaledHp = Math.round(
+      cfg.maxHp * getWaveHpMultiplier(this.wave) * getMatchHpMultiplier(this.matchNumber)
+    );
 
     const enemy: EnemyEntity = {
       id: `enemy_${this.idCounter++}`,
@@ -689,6 +721,7 @@ export class GameEngine {
 
     if (this.coreHp <= 0 && this.status === 'playing') {
       this.status = 'defeat';
+      this.recordMatchCompletion();
       this.waveActive = false;
       this.selectedBuildTower = null;
       this.pendingPlacement = null;
@@ -1157,6 +1190,7 @@ export class GameEngine {
 
     if (this.wave >= WAVES.length) {
       this.status = 'victory';
+      this.recordMatchCompletion();
       this.selectedBuildTower = null;
       this.pendingPlacement = null;
       this.isTouchDragging = false;
@@ -1164,6 +1198,12 @@ export class GameEngine {
     } else if (this.autoWave) {
       this.autoWaveTimer = AUTO_WAVE_DELAY;
     }
+  }
+
+  private recordMatchCompletion(): void {
+    if (this.matchRecorded) return;
+    this.matchRecorded = true;
+    writeCompletedMatches(this.matchNumber);
   }
 
   private updateEffects(dt: number): void {
@@ -2060,6 +2100,8 @@ export class GameEngine {
       sfxMuted: this.sound.isSfxMuted(),
       musicMuted: this.sound.isMusicMuted(),
       activeLyric: this.activeLyric,
+      matchNumber: this.matchNumber,
+      matchHpMultiplier: getMatchHpMultiplier(this.matchNumber),
       stats: { ...this.stats },
     });
   }

@@ -153,6 +153,11 @@ export function getWaveHpMultiplier(waveNumber: number): number {
   return Math.pow(1.2, waveNumber - 1);
 }
 
+// Increase enemy HP by 10% after every completed match (Match 1 = 1.0x, Match 2 = 1.1x, Match 3 = 1.21x, ...)
+export function getMatchHpMultiplier(matchNumber: number): number {
+  return Math.pow(1.1, Math.max(0, matchNumber - 1));
+}
+
 export function buildWavePreview(wave: WaveConfig | undefined): WavePreviewItem[] {
   if (!wave) return [];
   const counts = new Map<EnemyType, number>();

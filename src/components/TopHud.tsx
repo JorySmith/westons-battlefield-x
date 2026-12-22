@@ -78,6 +78,14 @@ export function TopHud({
             {hud.wave}
             <span className="metric-sub">/{hud.totalWaves}</span>
           </span>
+          <span
+            className={`match-tier-badge${hud.matchNumber > 1 ? ' scaled' : ''}`}
+            title={`Match ${hud.matchNumber} — Enemy HP ×${hud.matchHpMultiplier.toFixed(2)} (+10% after every match)`}
+          >
+            {hud.matchNumber > 1
+              ? `M${hud.matchNumber} • ${hud.matchHpMultiplier.toFixed(2)}×`
+              : 'M1'}
+          </span>
         </div>
       </div>
 

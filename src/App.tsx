@@ -17,6 +17,8 @@ const INITIAL_HUD: GameHudState = {
   maxCoreHp: 20,
   wave: 0,
   totalWaves: 15,
+  matchNumber: 1,
+  matchHpMultiplier: 1,
   waveActive: false,
   waveEnemiesRemaining: 0,
   isPaused: false,
@@ -188,6 +190,10 @@ export default function App() {
     engineRef.current?.restart();
   }, []);
 
+  const handleResetScaling = useCallback(() => {
+    engineRef.current?.resetMatchScaling();
+  }, []);
+
   return (
     <div className="app-shell">
       <TopHud
@@ -280,7 +286,10 @@ export default function App() {
                 status={hud.status}
                 stats={hud.stats}
                 totalWaves={hud.totalWaves}
+                matchNumber={hud.matchNumber}
+                matchHpMultiplier={hud.matchHpMultiplier}
                 onRestart={handleRestart}
+                onResetScaling={handleResetScaling}
               />
             )}
           </div>

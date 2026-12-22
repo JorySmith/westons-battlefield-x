@@ -4,11 +4,24 @@ interface GameOverlayProps {
   status: 'victory' | 'defeat';
   stats: GameHudState['stats'];
   totalWaves: number;
+  matchNumber: number;
+  matchHpMultiplier: number;
   onRestart: () => void;
+  onResetScaling: () => void;
 }
 
-export function GameOverlay({ status, stats, totalWaves, onRestart }: GameOverlayProps) {
+export function GameOverlay({
+  status,
+  stats,
+  totalWaves,
+  matchNumber,
+  matchHpMultiplier,
+  onRestart,
+  onResetScaling,
+}: GameOverlayProps) {
   const isVictory = status === 'victory';
+  const nextMatchNumber = matchNumber + 1;
+  const nextHpMultiplier = (matchHpMultiplier * 1.1).toFixed(2);
 
   return (
     <div className="game-overlay" role="dialog" aria-modal="true" aria-label={isVictory ? 'Victory' : 'Game Over'}>
@@ -44,9 +57,20 @@ export function GameOverlay({ status, stats, totalWaves, onRestart }: GameOverla
           </div>
         </div>
 
-        <button type="button" className="play-again-btn" onClick={onRestart}>
-          PLAY AGAIN
-        </button>
+        <div className="overlay-scaling-notice" role="status">
+          Next Match #{nextMatchNumber}: Enemy HP ×{nextHpMultiplier} (+10%)
+        </div>
+
+        <div className="overlay-actions">
+          <button type="button" className="play-again-btn" onClick={onRestart}>
+            PLAY AGAIN
+          </button>
+          {matchNumber >= 2 && (
+            <button type="button" className="reset-scaling-btn" onClick={onResetScaling}>
+              Reset to Match 1
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

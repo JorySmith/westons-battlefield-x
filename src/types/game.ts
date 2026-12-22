@@ -248,6 +248,8 @@ export interface GameHudState {
   sfxMuted: boolean;
   musicMuted: boolean;
   activeLyric: string | null;
+  matchNumber: number;
+  matchHpMultiplier: number;
   stats: {
     enemiesDefeated: number;
     towersBuilt: number;
