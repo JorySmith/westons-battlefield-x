@@ -69,8 +69,13 @@ export function TopHud({
       </div>
 
       <div className="hud-metrics">
-        <div className={`metric-pill hp ${lowHp ? 'low' : ''}`} title="Defense Core Integrity">
-          <span className="metric-label">CORE</span>
+        <div
+          className={`metric-pill hp ${lowHp ? 'low' : ''}`}
+          title="Base Lives — enemies reaching your base reduce lives (0 = Game Over)"
+        >
+          <span className="metric-label">
+            <span className="metric-heart" aria-hidden="true">♥</span> LIVES
+          </span>
           <span className="metric-value hp-val">
             {hud.coreHp}
             <span className="metric-sub">/{hud.maxCoreHp}</span>
