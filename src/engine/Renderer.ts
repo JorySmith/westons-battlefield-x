@@ -891,6 +891,11 @@ export class Renderer {
   }
 
   private drawSelectionAndHoverUnderlay(ctx: CanvasRenderingContext2D, state: RenderState): void {
+    // Highlight already-placed turrets matching the selected build tower
+    if (state.selectedBuildTower) {
+      this.drawMatchingBuildHighlights(ctx, state, state.selectedBuildTower);
+    }
+
     // Draw selected tower range ring and tile highlight
     if (state.selectedTowerId) {
       const selected = state.towers.find((t) => t.id === state.selectedTowerId);
@@ -957,6 +962,65 @@ export class Renderer {
         ctx.strokeRect(x + 2.5, y + 2.5, TILE_SIZE - 5, TILE_SIZE - 5);
         ctx.restore();
       }
+    }
+  }
+
+  private drawMatchingBuildHighlights(
+    ctx: CanvasRenderingContext2D,
+    state: RenderState,
+    buildType: TowerType
+  ): void {
+    const cfg = TOWER_CONFIGS[buildType];
+    const isDesert = state.map.theme === 'desert';
+    const pulse = 0.5 + 0.5 * Math.sin(state.time * 4.5);
+
+    const matchingTowers = state.towers.filter(
+      (t) => t.type === buildType && t.id !== state.selectedTowerId
+    );
+    if (matchingTowers.length === 0) return;
+
+    // Pass 1: dashed range rings & subtle coverage fill beneath everything
+    for (const tower of matchingTowers) {
+      const stats = cfg.levels[tower.level - 1];
+      const rangePx = stats.range * TILE_SIZE;
+      this.drawRangeRing(
+        ctx,
+        tower.x,
+        tower.y,
+        rangePx,
+        cfg.color,
+        isDesert ? 0.075 : 0.065,
+        isDesert ? 0.52 : 0.42
+      );
+    }
+
+    // Pass 2: glowing tile backdrop, pulsing outer ring, and bright corner brackets
+    for (const tower of matchingTowers) {
+      const x = tower.col * TILE_SIZE;
+      const y = tower.row * TILE_SIZE;
+
+      ctx.save();
+      ctx.fillStyle = cfg.color;
+      ctx.globalAlpha = (isDesert ? 0.14 : 0.11) + pulse * 0.06;
+      ctx.fillRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(tower.x, tower.y, TILE_SIZE * 0.44 + pulse * 2.4, 0, Math.PI * 2);
+      ctx.strokeStyle = cfg.color;
+      ctx.globalAlpha = (isDesert ? 0.58 : 0.48) + pulse * 0.25;
+      ctx.lineWidth = isDesert ? 2.1 : 1.7;
+      ctx.shadowColor = cfg.color;
+      ctx.shadowBlur = 8 + pulse * 6;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.shadowColor = cfg.color;
+      ctx.shadowBlur = 6 + pulse * 4;
+      this.drawTileBrackets(ctx, tower.col, tower.row, cfg.color, 2.0 + pulse * 0.5);
+      ctx.restore();
     }
   }
 
