@@ -1146,10 +1146,31 @@ body,
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--inspector-color, var(--neon-cyan)) 18%, transparent);
-  border: 1px solid color-mix(in srgb, var(--inspector-color, var(--neon-cyan)) 55%, transparent);
+  background: color-mix(in srgb, var(--inspector-color, var(--neon-cyan)) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--inspector-color, var(--neon-cyan)) 48%, transparent);
   color: var(--inspector-color, var(--neon-cyan));
   flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.level-badge--1 {
+  background: rgba(15, 23, 42, 0.75);
+  border-color: rgba(148, 163, 184, 0.38);
+  color: var(--text-secondary);
+}
+
+.level-badge--2 {
+  background: rgba(8, 28, 54, 0.92);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.38);
+}
+
+.level-badge--3 {
+  background: rgba(38, 24, 4, 0.95);
+  border-color: #fbbf24;
+  color: #fef08a;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.48);
 }
 
 .close-btn {
@@ -1301,10 +1322,11 @@ body,
 }
 
 .upgrade-btn.maxed {
-  opacity: 0.85;
-  border-color: rgba(0, 240, 255, 0.35);
-  background: rgba(0, 240, 255, 0.08);
-  color: var(--neon-cyan);
+  opacity: 0.95;
+  border-color: #fbbf24;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.2) 0%, rgba(120, 53, 15, 0.22) 100%);
+  color: #fef08a;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.24);
 }
 
 .upgrade-main {

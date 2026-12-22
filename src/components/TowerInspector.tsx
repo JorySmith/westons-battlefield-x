@@ -115,7 +115,9 @@ export function TowerInspector({
             aria-hidden="true"
           />
           <span className="inspector-name">{config.name}</span>
-          <span className="level-badge">LVL {tower.level}/3</span>
+          <span className={`level-badge level-badge--${tower.level}`}>
+            {tower.level === 3 ? '★ LVL 3/3 MAX' : `LVL ${tower.level}/3`}
+          </span>
         </div>
         <button
           type="button"
@@ -223,7 +225,7 @@ export function TowerInspector({
         ) : (
           <button type="button" className="upgrade-btn maxed" disabled>
             <div className="upgrade-main">
-              <span>MAXED OUT</span>
+              <span>★ MAXED OUT</span>
               <span>LVL 3/3</span>
             </div>
           </button>

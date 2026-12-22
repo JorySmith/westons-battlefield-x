@@ -1182,37 +1182,151 @@ export class Renderer {
     isSelected: boolean
   ): void {
     const cfg = TOWER_CONFIGS[type];
+    const isDirectional =
+      type === 'pulse' ||
+      type === 'railgun' ||
+      type === 'mortar' ||
+      type === 'laser' ||
+      type === 'vulcan' ||
+      type === 'nova';
     ctx.save();
     ctx.translate(x, y);
     ctx.globalAlpha = alpha;
 
-    // Level 3 energized halo ring
-    if (level === 3) {
+    // Tier halos & outer aura rings (drawn beneath pedestal for crisp contrast on neon & desert maps)
+    if (level === 2) {
+      const aura = ctx.createRadialGradient(0, 0, 12, 0, 0, 25);
+      aura.addColorStop(0, 'rgba(125, 211, 252, 0.24)');
+      aura.addColorStop(0.7, 'rgba(56, 189, 248, 0.1)');
+      aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, 25, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle rotating dashed electric silver-cyan energy halo
       ctx.save();
-      ctx.rotate(time * 0.6);
-      this.traceRegularPolygon(ctx, 0, 0, 21.5, 8);
-      ctx.strokeStyle = cfg.color;
-      ctx.globalAlpha = alpha * 0.55;
-      ctx.lineWidth = 1.4;
+      ctx.rotate(time * 0.75);
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.globalAlpha = alpha * 0.78;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+    } else if (level === 3) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 4.5);
+      const auraRadius = 24.5 + pulse * 2.2;
+      const aura = ctx.createRadialGradient(0, 0, 10, 0, 0, auraRadius);
+      aura.addColorStop(0, `rgba(251, 191, 36, ${0.36 + pulse * 0.14})`);
+      aura.addColorStop(0.65, `rgba(254, 240, 138, ${0.16 + pulse * 0.08})`);
+      aura.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pulsing outer golden apex ring
+      ctx.save();
+      ctx.rotate(time * 0.65);
+      ctx.shadowColor = '#fbbf24';
+      ctx.shadowBlur = 7 + pulse * 5;
+      ctx.strokeStyle = pulse > 0.5 ? '#fef08a' : '#fbbf24';
+      ctx.globalAlpha = alpha * (0.78 + pulse * 0.2);
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([7, 3.5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 22.8 + pulse * 0.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Notched obsidian/gold corner chevron fins
+      for (let i = 0; i < 4; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 2 + Math.PI / 4);
+        ctx.fillStyle = '#1c1304';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(16.5, -3.5);
+        ctx.lineTo(22.2, 0);
+        ctx.lineTo(16.5, 3.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
-    // Armored octagonal pedestal base
-    this.traceRegularPolygon(ctx, 0, 0, 18, 8);
-    ctx.fillStyle = '#0e172a';
-    ctx.fill();
-    ctx.strokeStyle = isSelected ? '#ffffff' : cfg.color;
-    ctx.lineWidth = level >= 2 ? 2.1 : 1.5;
-    ctx.stroke();
+    // Armored octagonal pedestal base (tier-distinct rim & material)
+    if (level === 1) {
+      this.traceRegularPolygon(ctx, 0, 0, 17.5, 8);
+      ctx.fillStyle = '#0e172a';
+      ctx.fill();
+      ctx.strokeStyle = isSelected ? '#ffffff' : cfg.color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else if (level === 2) {
+      ctx.save();
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 6;
+      this.traceRegularPolygon(ctx, 0, 0, 18.8, 8);
+      ctx.fillStyle = '#0c1c30';
+      ctx.fill();
+      ctx.strokeStyle = isSelected ? '#ffffff' : '#e0f2fe';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.restore();
 
-    // Inner recessed bay
+      // Inner electric cyan-silver bevel rim
+      this.traceRegularPolygon(ctx, 0, 0, 15.8, 8);
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.globalAlpha = alpha * 0.72;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+    } else {
+      // Level 3 notched gold / obsidian armored base ring
+      ctx.save();
+      ctx.shadowColor = '#fbbf24';
+      ctx.shadowBlur = 8;
+      this.traceRegularPolygon(ctx, 0, 0, 19.2, 8);
+      ctx.fillStyle = '#181208';
+      ctx.fill();
+      ctx.strokeStyle = isSelected ? '#ffffff' : '#fbbf24';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+
+      // Radiant inner gold bevel rim
+      this.traceRegularPolygon(ctx, 0, 0, 16.0, 8);
+      ctx.strokeStyle = '#fef08a';
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+    }
+
+    // Inner recessed bay (keeps signature cfg.color clearly visible at all levels)
     ctx.beginPath();
-    ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#070d1a';
+    ctx.arc(0, 0, 12.6, 0, Math.PI * 2);
+    ctx.fillStyle = level === 3 ? '#120d06' : '#070d1a';
     ctx.fill();
+    if (level >= 2) {
+      ctx.strokeStyle = cfg.color;
+      ctx.globalAlpha = alpha * (level === 3 ? 0.82 : 0.68);
+      ctx.lineWidth = level === 3 ? 1.4 : 1.15;
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+    }
 
-    // Distinct turret silhouette per type
+    // Upgraded side stabilizers / twin energy fins behind gun silhouette for LVL 2 & 3
+    if (level === 2 || level === 3) {
+      this.drawTierStabilizers(ctx, angle, isDirectional, level, time);
+    }
+
+    // Distinct turret silhouette per type (retains signature color & shape)
     if (type === 'pulse') {
       this.drawPulseTurret(ctx, angle, recoil, cfg.color, level);
     } else if (type === 'railgun') {
@@ -1231,8 +1345,129 @@ export class Renderer {
       this.drawNovaCannon(ctx, angle, recoil, cfg.color, level, time);
     }
 
+    // Tiered core sheen & gold trim overlay (keeps center brightly differentiated)
+    if (level === 2) {
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
+      ctx.beginPath();
+      ctx.arc(-0.5, -0.5, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (level === 3) {
+      const corePulse = 0.8 + 0.2 * Math.sin(time * 6.5);
+      ctx.save();
+      ctx.strokeStyle = '#fef08a';
+      ctx.globalAlpha = alpha * (0.7 + corePulse * 0.25);
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.2 * corePulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef9c3';
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Level indicator pips along bottom edge of base
     this.drawLevelIndicators(ctx, level, cfg.color);
+
+    // High-contrast top-right corner level badge for upgraded tiers (LVL 2 & LVL 3)
+    if (level === 2 || level === 3) {
+      this.drawLevelBadge(ctx, level, time);
+    }
+
+    ctx.restore();
+  }
+
+  private drawTierStabilizers(
+    ctx: CanvasRenderingContext2D,
+    angle: number,
+    isDirectional: boolean,
+    level: 2 | 3,
+    time: number
+  ): void {
+    const isApex = level === 3;
+    const fill = isApex ? '#261905' : '#10243d';
+    const stroke = isApex ? '#fbbf24' : '#7dd3fc';
+    const accent = isApex ? '#fef08a' : '#e0f2fe';
+
+    ctx.save();
+    if (isDirectional) {
+      ctx.rotate(angle);
+      // Twin swept energy fins flanking the rear turret mount
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = isApex ? 1.4 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-1, side * 8.2);
+        ctx.lineTo(isApex ? 6.5 : 4.5, side * (isApex ? 12.6 : 11.2));
+        ctx.lineTo(-9.5, side * (isApex ? 14.0 : 12.5));
+        ctx.lineTo(-11.8, side * 7.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp trim highlight along outer edge
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(isApex ? 5.2 : 3.4, side * (isApex ? 11.8 : 10.6));
+        ctx.lineTo(-8.2, side * (isApex ? 13.0 : 11.7));
+        ctx.stroke();
+      }
+    } else {
+      // Omni-directional turrets (Cryo / Tesla): balanced 4-fin energy stabilizer collar
+      ctx.rotate(time * (isApex ? 0.45 : 0.25));
+      for (let i = 0; i < 4; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 2);
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(10.8, -2.5);
+        ctx.lineTo(isApex ? 15.8 : 14.4, 0);
+        ctx.lineTo(10.8, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawLevelBadge(ctx: CanvasRenderingContext2D, level: 2 | 3, time: number): void {
+    const isApex = level === 3;
+    const badgeX = 14.5;
+    const badgeY = -14.5;
+    const badgeW = isApex ? 20 : 15;
+    const badgeH = 13.5;
+    const pulse = isApex ? 0.5 + 0.5 * Math.sin(time * 5.2) : 0;
+
+    ctx.save();
+    ctx.translate(badgeX, badgeY);
+
+    // Dark high-contrast pill with glowing tier border
+    ctx.shadowColor = isApex ? '#fbbf24' : '#38bdf8';
+    ctx.shadowBlur = isApex ? 6 + pulse * 4 : 4;
+    ctx.fillStyle = isApex ? '#1c1203' : '#061326';
+    ctx.strokeStyle = isApex ? (pulse > 0.5 ? '#fef08a' : '#fbbf24') : '#38bdf8';
+    ctx.lineWidth = isApex ? 1.5 : 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH, 4.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Crisp upright label
+    ctx.shadowBlur = 0;
+    ctx.font = '800 9.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isApex ? '#fef08a' : '#e0f2fe';
+    ctx.fillText(isApex ? '★3' : '2', 0, 0.5);
 
     ctx.restore();
   }
@@ -1249,14 +1484,20 @@ export class Renderer {
     const kick = recoil * 3.5;
 
     // Twin rapid barrels
-    ctx.fillStyle = '#1e293b';
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.2;
+    ctx.fillStyle = level === 3 ? '#291e09' : '#1e293b';
+    ctx.strokeStyle = level === 3 ? '#fbbf24' : color;
+    ctx.lineWidth = level >= 2 ? 1.35 : 1.2;
     const barrelLen = 14 + level * 1.5;
     ctx.fillRect(2 - kick, -5.5, barrelLen, 3.5);
     ctx.strokeRect(2 - kick, -5.5, barrelLen, 3.5);
     ctx.fillRect(2 - kick, 2, barrelLen, 3.5);
     ctx.strokeRect(2 - kick, 2, barrelLen, 3.5);
+
+    // Tiered barrel collar accent
+    if (level >= 2) {
+      ctx.fillStyle = level === 3 ? '#fef08a' : '#e0f2fe';
+      ctx.fillRect(8 - kick, -5.8, 2.2, 11.6);
+    }
 
     // Muzzle glow on shot
     if (recoil > 0.25) {
@@ -1697,19 +1938,24 @@ export class Renderer {
   }
 
   private drawLevelIndicators(ctx: CanvasRenderingContext2D, level: 1 | 2 | 3, color: string): void {
-    const pipSpacing = 6;
+    const pipSpacing = 6.2;
     const startX = -((level - 1) * pipSpacing) / 2;
-    const y = 14.5;
+    const y = 14.8;
 
     for (let i = 0; i < level; i++) {
       const px = startX + i * pipSpacing;
-      ctx.fillStyle = level === 3 ? '#fde047' : color;
+      ctx.save();
+      ctx.fillStyle = level === 3 ? '#fef08a' : level === 2 ? '#e0f2fe' : color;
+      ctx.strokeStyle = level === 3 ? '#78350f' : level === 2 ? '#0369a1' : '#020617';
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.moveTo(px, y - 2.4);
-      ctx.lineTo(px + 2.2, y + 1.4);
-      ctx.lineTo(px - 2.2, y + 1.4);
+      ctx.moveTo(px, y - 2.6);
+      ctx.lineTo(px + 2.4, y + 1.5);
+      ctx.lineTo(px - 2.4, y + 1.5);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
