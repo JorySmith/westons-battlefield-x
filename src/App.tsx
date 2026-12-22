@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BossHealthBar } from './components/BossHealthBar';
+import { GameOverlay } from './components/GameOverlay';
+import { NextWavePreview } from './components/NextWavePreview';
+import { TopHud } from './components/TopHud';
+import { TowerBuildDock } from './components/TowerBuildDock';
+import { TowerInspector } from './components/TowerInspector';
+import { CANVAS_HEIGHT, CANVAS_WIDTH } from './config/map';
+import { TOWER_CONFIGS, TOWER_LIST } from './config/towers';
+import { GameEngine } from './engine/GameEngine';
+import { GameHudState, GameSpeed, MapId, TowerType } from './types/game';
+
+const INITIAL_HUD: GameHudState = {
+  mapId: 'circuit',
+  credits: 250,
+  coreHp: 20,
+  maxCoreHp: 20,
+  wave: 0,
+  totalWaves: 15,
+  waveActive: false,
+  waveEnemiesRemaining: 0,
+  isPaused: false,
+  speed: 1,
+  autoWave: false,
+  status: 'playing',
+  selectedBuildTower: null,
+  selectedTower: null,
+  nextWaveTitle: null,
+  nextWaveBonus: 0,
+  nextWavePreview: [],
+  bossInfo: null,
+  stats: {
+    enemiesDefeated: 0,
+    towersBuilt: 0,
+    totalCreditsEarned: 0,
+    wavesCleared: 0,
+  },
+};
+
+const HOTKEY_TOWER_MAP: Record<string, TowerType> = Object.fromEntries(
+  TOWER_LIST.map((tower) => [tower.hotkey, tower.type])
+);
+
+export default function App() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<GameEngine | null>(null);
+  const [hud, setHud] = useState<GameHudState>(INITIAL_HUD);
+  const hudRef = useRef<GameHudState>(INITIAL_HUD);
+
+  useEffect(() => {
+    hudRef.current = hud;
+  }, [hud]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const engine = new GameEngine(canvas, (nextHud) => {
+      hudRef.current = nextHud;
+      setHud(nextHud);
+    });
+    engineRef.current = engine;
+    engine.start();
+
+    return () => {
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.repeat) return;
+
+      const engine = engineRef.current;
+      if (!engine) return;
+      const current = hudRef.current;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        engine.cancelSelection();
+        return;
+      }
+
+      if (current.status !== 'playing') return;
+
+      const mappedTower = HOTKEY_TOWER_MAP[e.key];
+      if (mappedTower) {
+        e.preventDefault();
+        engine.selectBuildTower(
+          current.selectedBuildTower === mappedTower ? null : mappedTower
+        );
+        return;
+      }
+
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        if (!current.waveActive) {
+          engine.startNextWave();
+        } else {
+          engine.togglePause();
+        }
+        return;
+      }
+
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        engine.cycleSpeed();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const handleSelectBuildTower = useCallback((type: TowerType | null) => {
+    engineRef.current?.selectBuildTower(type);
+  }, []);
+
+  const handleStartWave = useCallback(() => {
+    engineRef.current?.startNextWave();
+  }, []);
+
+  const handleTogglePause = useCallback(() => {
+    engineRef.current?.togglePause();
+  }, []);
+
+  const handleSetSpeed = useCallback((speed: GameSpeed) => {
+    engineRef.current?.setSpeed(speed);
+  }, []);
+
+  const handleToggleAutoWave = useCallback(() => {
+    engineRef.current?.toggleAutoWave();
+  }, []);
+
+  const handleUpgradeTower = useCallback(() => {
+    engineRef.current?.upgradeSelectedTower();
+  }, []);
+
+  const handleSellTower = useCallback(() => {
+    engineRef.current?.sellSelectedTower();
+  }, []);
+
+  const handleCycleTargeting = useCallback(() => {
+    engineRef.current?.cycleSelectedTowerTargeting();
+  }, []);
+
+  const handleCancelSelection = useCallback(() => {
+    engineRef.current?.cancelSelection();
+  }, []);
+
+  const handleSelectMap = useCallback((mapId: MapId) => {
+    engineRef.current?.setMap(mapId);
+  }, []);
+
+  const handleRestart = useCallback(() => {
+    engineRef.current?.restart();
+  }, []);
+
+  return (
+    <div className="app-shell">
+      <TopHud
+        hud={hud}
+        onSelectMap={handleSelectMap}
+        onStartWave={handleStartWave}
+        onTogglePause={handleTogglePause}
+        onSetSpeed={handleSetSpeed}
+        onToggleAutoWave={handleToggleAutoWave}
+      />
+
+      <main className="main-workspace">
+        <div className="arena-viewport">
+          <div className="arena-frame">
+            <canvas
+              ref={canvasRef}
+              width={CANVAS_WIDTH}
+              height={CANVAS_HEIGHT}
+              className="arena-canvas"
+            />
+
+            {hud.bossInfo && <BossHealthBar bossInfo={hud.bossInfo} />}
+
+            {hud.isPaused && hud.status === 'playing' && (
+              <div className="arena-pill paused" role="status">
+                SIMULATION PAUSED
+              </div>
+            )}
+
+            {hud.selectedBuildTower && hud.status === 'playing' && (
+              <div className="arena-pill" role="status">
+                PLACING: {TOWER_CONFIGS[hud.selectedBuildTower].name.toUpperCase()} · CLICK GRID TO
+                DEPLOY · ESC TO CANCEL
+              </div>
+            )}
+
+            {(hud.status === 'victory' || hud.status === 'defeat') && (
+              <GameOverlay
+                status={hud.status}
+                stats={hud.stats}
+                totalWaves={hud.totalWaves}
+                onRestart={handleRestart}
+              />
+            )}
+          </div>
+        </div>
+
+        <aside className="sidebar" aria-label="Command Sidebar">
+          <TowerBuildDock
+            credits={hud.credits}
+            selectedBuildTower={hud.selectedBuildTower}
+            onSelectTower={handleSelectBuildTower}
+          />
+
+          <TowerInspector
+            tower={hud.selectedTower}
+            credits={hud.credits}
+            onUpgrade={handleUpgradeTower}
+            onSell={handleSellTower}
+            onCycleTargeting={handleCycleTargeting}
+            onClose={handleCancelSelection}
+          />
+
+          <NextWavePreview
+            wave={hud.wave}
+            totalWaves={hud.totalWaves}
+            nextWaveTitle={hud.nextWaveTitle}
+            nextWaveBonus={hud.nextWaveBonus}
+            nextWavePreview={hud.nextWavePreview}
+          />
+        </aside>
+      </main>
+    </div>
+  );
+}
