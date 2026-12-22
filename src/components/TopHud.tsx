@@ -82,8 +82,11 @@ export function TopHud({
           </span>
         </div>
 
-        <div className="metric-pill credits" title="Available Credits">
-          <span className="metric-label">CR</span>
+        <div
+          className="metric-pill credits"
+          title="Money — earn from defeating enemies and clearing waves"
+        >
+          <span className="metric-label">$</span>
           <span className="metric-value credits-val">{hud.credits}</span>
         </div>
 

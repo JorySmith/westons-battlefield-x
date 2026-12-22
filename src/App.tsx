@@ -304,8 +304,8 @@ export default function App() {
                     className="placement-confirm-btn"
                     onClick={handleConfirmPendingPlacement}
                   >
-                    ✓ PLACE {TOWER_CONFIGS[hud.pendingPlacement.type].name.toUpperCase()} (
-                    {hud.pendingPlacement.cost} CR)
+                    ✓ PLACE {TOWER_CONFIGS[hud.pendingPlacement.type].name.toUpperCase()} ($
+                    {hud.pendingPlacement.cost})
                   </button>
                 ) : (
                   <div className="placement-invalid-badge" role="status">

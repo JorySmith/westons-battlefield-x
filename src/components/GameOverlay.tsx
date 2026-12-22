@@ -46,8 +46,8 @@ export function GameOverlay({
             <div className="overlay-stat-value">{stats.towersBuilt}</div>
           </div>
           <div className="overlay-stat-card">
-            <div className="overlay-stat-label">CREDITS EARNED</div>
-            <div className="overlay-stat-value">{stats.totalCreditsEarned.toLocaleString()}</div>
+            <div className="overlay-stat-label">MONEY EARNED</div>
+            <div className="overlay-stat-value">${stats.totalCreditsEarned.toLocaleString()}</div>
           </div>
           <div className="overlay-stat-card">
             <div className="overlay-stat-label">WAVES CLEARED</div>

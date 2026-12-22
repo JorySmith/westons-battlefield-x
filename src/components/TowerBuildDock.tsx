@@ -44,7 +44,7 @@ export function TowerBuildDock({
               className={`tower-card ${isSelected ? 'selected' : ''} ${affordable ? '' : 'unaffordable'}`}
               style={style}
               onClick={() => onSelectTower(isSelected ? null : tower.type)}
-              title={`${tower.name} (${tower.cost} CR) — ${tower.description}`}
+              title={`${tower.name} ($${tower.cost}) — ${tower.description}`}
             >
               <div className="tower-card-top">
                 <div className="tower-name-row">
@@ -57,7 +57,7 @@ export function TowerBuildDock({
               <div className="tower-role">{tower.role}</div>
 
               <div className="tower-cost-row">
-                <span className="tower-cost">{tower.cost} CR</span>
+                <span className="tower-cost">${tower.cost}</span>
                 {isSelected && <span className="tower-status-tag">ARMED</span>}
               </div>
             </button>
@@ -72,14 +72,14 @@ export function TowerBuildDock({
         disabled={!canUpgradeAll}
         title={
           canUpgradeAll
-            ? `Upgrades your most effective affordable turrets first (${upgradableCount} • ${upgradableTotalCost} CR)`
+            ? `Upgrades your most effective affordable turrets first (${upgradableCount} • $${upgradableTotalCost})`
             : 'No affordable turret upgrades available'
         }
       >
         <span className="upgrade-all-label">UPGRADE ALL AVAILABLE!</span>
         {canUpgradeAll && (
           <span className="upgrade-all-meta">
-            ({upgradableCount} • {upgradableTotalCost} CR)
+            ({upgradableCount} • ${upgradableTotalCost})
           </span>
         )}
       </button>

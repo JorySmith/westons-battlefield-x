@@ -24,7 +24,7 @@ export function NextWavePreview({
           {nextWaveTitle ? `Next Wave // ${nextWaveNum}` : 'Wave Intel'}
         </span>
         {nextWaveTitle && nextWaveBonus > 0 && (
-          <span className="wave-bonus">+{nextWaveBonus} CR</span>
+          <span className="wave-bonus">+${nextWaveBonus}</span>
         )}
       </div>
 

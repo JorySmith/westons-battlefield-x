@@ -216,7 +216,7 @@ export function TowerInspector({
           >
             <div className="upgrade-main">
               <span>UPGRADE TO LVL {tower.level + 1}</span>
-              <span className="upgrade-cost">{tower.upgradeCost} CR</span>
+              <span className="upgrade-cost">${tower.upgradeCost}</span>
             </div>
             {previewParts.length > 0 && (
               <div className="upgrade-preview">{previewParts.join(' · ')}</div>
@@ -233,7 +233,7 @@ export function TowerInspector({
 
         <button type="button" className="sell-btn" onClick={onSell}>
           <span>SELL TURRET</span>
-          <span className="sell-refund">+{tower.sellRefund} CR</span>
+          <span className="sell-refund">+${tower.sellRefund}</span>
         </button>
       </div>
     </section>

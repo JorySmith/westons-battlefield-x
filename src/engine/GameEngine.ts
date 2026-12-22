@@ -563,7 +563,7 @@ export class GameEngine {
     this.selectedTowerId = null;
 
     this.spawnParticles(tower.x, tower.y, '#facc15', 14, 100);
-    this.spawnFloatingText(tower.x, tower.y - 14, `+${refund}c`, '#facc15');
+    this.spawnFloatingText(tower.x, tower.y - 14, `+$${refund}`, '#facc15');
     this.sound.playSellTower();
 
     this.emitHudState();
@@ -1275,7 +1275,7 @@ export class GameEngine {
       if (enemy.isBoss) {
         this.spawnShockwave(enemy.x, enemy.y, TILE_SIZE * 1.8, enemy.color, 0.55, 0.25);
       }
-      this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 4, `+${enemy.bounty}c`, '#facc15');
+      this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 4, `+$${enemy.bounty}`, '#facc15');
     }
   }
 
@@ -1291,7 +1291,7 @@ export class GameEngine {
       this.spawnFloatingText(
         coreCenter.x - 16,
         coreCenter.y - 26,
-        `+${waveCfg.clearBonus}c CLEAR`,
+        `+$${waveCfg.clearBonus} CLEAR`,
         '#00f0ff'
       );
     }
