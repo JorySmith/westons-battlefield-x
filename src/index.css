@@ -791,6 +791,133 @@ body,
   border-color: var(--neon-red);
 }
 
+/* Upgrade Turrets Floating Tip Popup */
+.upgrade-tip-popup {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(10, 18, 36, 0.94) 0%, rgba(16, 26, 48, 0.92) 100%);
+  border: 1px solid rgba(255, 159, 28, 0.65);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.65),
+    0 0 22px rgba(255, 159, 28, 0.25),
+    inset 0 0 14px rgba(0, 240, 255, 0.06);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 16;
+  pointer-events: auto;
+  animation: upgrade-tip-in 0.24s ease-out;
+}
+
+.upgrade-tip-popup.above-hint {
+  bottom: 46px;
+}
+
+@keyframes upgrade-tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.upgrade-tip-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 159, 28, 0.16);
+  border: 1px solid rgba(255, 159, 28, 0.55);
+  color: var(--neon-amber);
+  font-size: 14px;
+  font-weight: 900;
+  text-shadow: 0 0 10px rgba(255, 159, 28, 0.7);
+}
+
+.upgrade-tip-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.upgrade-tip-title {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #fff3d6;
+  line-height: 1.25;
+}
+
+.upgrade-tip-subtitle {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.3;
+  margin-top: 1px;
+}
+
+.upgrade-tip-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.upgrade-tip-gotit {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 240, 255, 0.55);
+  background: rgba(0, 240, 255, 0.16);
+  color: #e6faff;
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.upgrade-tip-gotit:hover {
+  background: rgba(0, 240, 255, 0.28);
+  border-color: var(--neon-cyan);
+}
+
+.upgrade-tip-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.78);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.upgrade-tip-close:hover {
+  background: rgba(255, 59, 92, 0.2);
+  border-color: var(--neon-red);
+  color: #ffffff;
+}
+
 /* ===========================
    RIGHT SIDEBAR
    =========================== */
@@ -1466,6 +1593,20 @@ body,
 
 .overlay-modal.defeat .overlay-stat-value {
   color: #ffb3d2;
+}
+
+.overlay-upgrade-tip {
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  background: rgba(0, 240, 255, 0.1);
+  color: #a5f3fc;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  display: inline-block;
 }
 
 .overlay-scaling-notice {

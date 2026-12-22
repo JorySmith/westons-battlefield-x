@@ -52,10 +52,60 @@ export default function App() {
   const engineRef = useRef<GameEngine | null>(null);
   const [hud, setHud] = useState<GameHudState>(INITIAL_HUD);
   const hudRef = useRef<GameHudState>(INITIAL_HUD);
+  const [showUpgradeTip, setShowUpgradeTip] = useState(false);
+  const upgradeTipShownRef = useRef(false);
+  const upgradeTipTimerRef = useRef<number | null>(null);
+
+  const dismissUpgradeTip = useCallback(() => {
+    setShowUpgradeTip(false);
+    if (upgradeTipTimerRef.current !== null) {
+      window.clearTimeout(upgradeTipTimerRef.current);
+      upgradeTipTimerRef.current = null;
+    }
+  }, []);
+
+  const resetUpgradeTip = useCallback(() => {
+    upgradeTipShownRef.current = false;
+    dismissUpgradeTip();
+  }, [dismissUpgradeTip]);
 
   useEffect(() => {
     hudRef.current = hud;
   }, [hud]);
+
+  useEffect(() => {
+    if (hud.status !== 'playing') {
+      dismissUpgradeTip();
+      return;
+    }
+
+    if (hud.selectedTower !== null) {
+      if (showUpgradeTip) dismissUpgradeTip();
+      return;
+    }
+
+    if (
+      !upgradeTipShownRef.current &&
+      hud.stats.towersBuilt >= 1 &&
+      hud.credits >= 85 &&
+      (hud.wave >= 2 || hud.stats.wavesCleared >= 1)
+    ) {
+      upgradeTipShownRef.current = true;
+      setShowUpgradeTip(true);
+      upgradeTipTimerRef.current = window.setTimeout(() => {
+        setShowUpgradeTip(false);
+        upgradeTipTimerRef.current = null;
+      }, 9000);
+    }
+  }, [hud.status, hud.selectedTower, hud.stats.towersBuilt, hud.stats.wavesCleared, hud.credits, hud.wave, showUpgradeTip, dismissUpgradeTip]);
+
+  useEffect(() => {
+    return () => {
+      if (upgradeTipTimerRef.current !== null) {
+        window.clearTimeout(upgradeTipTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -187,12 +237,14 @@ export default function App() {
   }, []);
 
   const handleRestart = useCallback(() => {
+    resetUpgradeTip();
     engineRef.current?.restart();
-  }, []);
+  }, [resetUpgradeTip]);
 
   const handleResetScaling = useCallback(() => {
+    resetUpgradeTip();
     engineRef.current?.resetMatchScaling();
-  }, []);
+  }, [resetUpgradeTip]);
 
   return (
     <div className="app-shell">
@@ -279,6 +331,41 @@ export default function App() {
                   Tap or drag on grid to aim • Tap ✓ to place
                 </div>
               </>
+            )}
+
+            {showUpgradeTip && hud.status === 'playing' && !hud.pendingPlacement && (
+              <div
+                className={`upgrade-tip-popup${hud.selectedBuildTower ? ' above-hint' : ''}`}
+                role="status"
+                aria-live="polite"
+              >
+                <div className="upgrade-tip-icon" aria-hidden="true">
+                  ⬆
+                </div>
+                <div className="upgrade-tip-content">
+                  <div className="upgrade-tip-title">Try Upgrading Your Turrets!</div>
+                  <div className="upgrade-tip-subtitle">
+                    Tap any placed turret to boost damage, range &amp; fire rate.
+                  </div>
+                </div>
+                <div className="upgrade-tip-actions">
+                  <button
+                    type="button"
+                    className="upgrade-tip-gotit"
+                    onClick={dismissUpgradeTip}
+                  >
+                    Got it
+                  </button>
+                  <button
+                    type="button"
+                    className="upgrade-tip-close"
+                    onClick={dismissUpgradeTip}
+                    aria-label="Dismiss upgrade tip"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
             )}
 
             {(hud.status === 'victory' || hud.status === 'defeat') && (

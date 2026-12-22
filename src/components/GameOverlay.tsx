@@ -57,6 +57,12 @@ export function GameOverlay({
           </div>
         </div>
 
+        {!isVictory && (
+          <div className="overlay-upgrade-tip" role="note">
+            Tip: Try Upgrading Your Turrets!
+          </div>
+        )}
+
         <div className="overlay-scaling-notice" role="status">
           Next Match #{nextMatchNumber}: Enemy HP ×{nextHpMultiplier} (+10%)
         </div>
